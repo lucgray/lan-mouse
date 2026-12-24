@@ -10,3 +10,118 @@
 .peer-unknown > box > list .subtitle {
     color: @warning_color;
 }
+
+/* Mouskip's main window follows the supplied Apple-style topology prototype:
+   a quiet grouped surface, one rounded spatial map, and compact pill actions. */
+.topology-card {
+    background: @card_bg_color;
+    border-radius: 22px;
+    padding: 18px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(30, 45, 80, 0.07);
+}
+
+.topology-map {
+    padding: 2px 0;
+}
+
+.topology-status {
+    color: @window_fg_color;
+    font-size: 0.88em;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 5px 11px;
+    background: rgba(120, 120, 128, 0.12);
+}
+
+.topology-plus {
+    font-size: 1.45em;
+    font-weight: 300;
+    color: @window_fg_color;
+}
+
+button.topology-empty {
+    min-height: 92px;
+    border-radius: 16px;
+    border: 1px dashed rgba(120, 120, 128, 0.38);
+    background: rgba(120, 120, 128, 0.04);
+    color: @window_fg_color;
+    padding: 9px 10px;
+}
+
+button.topology-empty label {
+    color: @window_fg_color;
+}
+
+button.topology-empty:hover {
+    color: @accent_color;
+    border-color: @accent_color;
+    background: rgba(0, 122, 255, 0.08);
+}
+
+button.topology-empty:hover label {
+    color: @accent_color;
+}
+
+.topology-device {
+    min-height: 104px;
+    border-radius: 16px;
+    background: rgba(120, 120, 128, 0.09);
+    color: inherit;
+    padding: 10px;
+    box-shadow: none;
+}
+
+.topology-device label {
+    color: @window_fg_color;
+}
+
+.topology-device:hover {
+    background: rgba(120, 120, 128, 0.14);
+}
+
+.topology-device.active {
+    background: rgba(0, 122, 255, 0.11);
+    color: @accent_color;
+    outline: 1px solid rgba(0, 122, 255, 0.18);
+}
+
+.topology-device.active label {
+    color: @accent_color;
+}
+
+.topology-device-name {
+    color: @window_fg_color;
+    font-weight: 650;
+    font-size: 0.95em;
+    letter-spacing: -0.01em;
+}
+
+.topology-device-subtitle {
+    font-size: 0.78em;
+}
+
+.topology-local {
+    background: rgba(120, 120, 128, 0.1);
+    border-radius: 18px;
+    min-height: 122px;
+    padding: 14px 10px;
+}
+
+.local-badge {
+    color: @accent_color;
+    background: rgba(0, 122, 255, 0.1);
+    border-radius: 6px;
+    font-size: 0.72em;
+    font-weight: 700;
+    padding: 2px 7px;
+}
+
+list.boxed-list,
+list.boxed-list row {
+    border-radius: 14px;
+}
+
+/* Keep expander rows visually closer to the prototype's grouped cards. */
+expanderrow {
+    border-radius: 14px;
+}

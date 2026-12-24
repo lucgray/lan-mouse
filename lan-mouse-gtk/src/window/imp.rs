@@ -1,15 +1,16 @@
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 
 use adw::subclass::prelude::*;
 use adw::{ActionRow, PreferencesGroup, ToastOverlay, prelude::*};
 use glib::subclass::InitializingObject;
 use gtk::glib::clone;
 use gtk::{
-    Button, CompositeTemplate, Entry, Image, Label, ListBox, ProgressBar, Revealer, gdk, gio, glib,
+    Box, Button, CompositeTemplate, Image, Label, ListBox, ProgressBar, Revealer, gdk, gio, glib,
 };
 
 use crate::daemon_client::DaemonClient;
-use lan_mouse_ipc::{DEFAULT_PORT, WindowIdentifier};
+use lan_mouse_ipc::{DEFAULT_PORT, Position, WindowIdentifier};
 
 use crate::authorization_window::AuthorizationWindow;
 use crate::settings_window::SettingsWindow;
@@ -22,15 +23,21 @@ pub struct Window {
     #[template_child]
     pub fingerprint_row: TemplateChild<ActionRow>,
     #[template_child]
-    pub port_edit_apply: TemplateChild<Button>,
-    #[template_child]
-    pub port_edit_cancel: TemplateChild<Button>,
-    #[template_child]
     pub client_list: TemplateChild<ListBox>,
     #[template_child]
     pub client_placeholder: TemplateChild<ActionRow>,
     #[template_child]
-    pub port_entry: TemplateChild<Entry>,
+    pub topology_status: TemplateChild<Label>,
+    #[template_child]
+    pub topology_hostname_label: TemplateChild<Label>,
+    #[template_child]
+    pub topology_top_slot: TemplateChild<Box>,
+    #[template_child]
+    pub topology_left_slot: TemplateChild<Box>,
+    #[template_child]
+    pub topology_right_slot: TemplateChild<Box>,
+    #[template_child]
+    pub topology_bottom_slot: TemplateChild<Box>,
     #[template_child]
     pub hostname_copy_icon: TemplateChild<Image>,
     #[template_child]
@@ -66,7 +73,6 @@ pub struct Window {
     pub connection_row: TemplateChild<ActionRow>,
     #[template_child]
     pub service_controls: TemplateChild<gtk::Box>,
-    pub port: Cell<u16>,
     pub capture_active: Cell<bool>,
     pub emulation_active: Cell<bool>,
     pub authorization_window: RefCell<Option<AuthorizationWindow>>,
@@ -79,6 +85,9 @@ pub struct Window {
     /// recently shown toast texts — a persistent failure should not
     /// pile up identical toasts faster than the user can dismiss them
     pub recent_toasts: RefCell<std::collections::HashMap<String, std::time::Instant>>,
+    /// positions requested by clicking empty topology slots, applied to
+    /// the next clients created by the daemon
+    pub pending_positions: RefCell<VecDeque<Position>>,
 }
 
 #[glib::object_subclass]
@@ -112,7 +121,9 @@ impl Window {
         if let Ok(hostname) = hostname::get() {
             let display = gdk::Display::default().unwrap();
             let clipboard = display.clipboard();
-            clipboard.set_text(hostname.to_str().expect("hostname: invalid utf8"));
+            let hostname = hostname.to_str().expect("hostname: invalid utf8");
+            let port = self.settings.borrow().port;
+            clipboard.set_text(&format!("{hostname}:{port}"));
             let icon = self.hostname_copy_icon.clone();
             icon.set_icon_name(Some("emblem-ok-symbolic"));
             icon.set_css_classes(&["success"]);
@@ -145,26 +156,6 @@ impl Window {
                 button.set_css_classes(&[]);
             }
         ));
-    }
-
-    #[template_callback]
-    fn handle_port_changed(&self, _entry: &Entry) {
-        self.port_edit_apply.set_visible(true);
-        self.port_edit_cancel.set_visible(true);
-    }
-
-    #[template_callback]
-    fn handle_port_edit_apply(&self) {
-        self.obj().request_port_change();
-    }
-
-    #[template_callback]
-    fn handle_port_edit_cancel(&self) {
-        log::debug!("cancel port edit");
-        self.port_entry
-            .set_text(self.port.get().to_string().as_str());
-        self.port_edit_apply.set_visible(false);
-        self.port_edit_cancel.set_visible(false);
     }
 
     #[template_callback]
@@ -210,17 +201,6 @@ impl Window {
     fn handle_add_cert_fingerprint(&self, _button: &Button) {
         self.obj().open_fingerprint_dialog(None);
     }
-
-    pub fn set_port(&self, port: u16) {
-        self.port.set(port);
-        if port == DEFAULT_PORT {
-            self.port_entry.set_text("");
-        } else {
-            self.port_entry.set_text(format!("{port}").as_str());
-        }
-        self.port_edit_apply.set_visible(false);
-        self.port_edit_cancel.set_visible(false);
-    }
 }
 
 impl ObjectImpl for Window {
@@ -231,11 +211,11 @@ impl ObjectImpl for Window {
 
     fn constructed(&self) {
         if let Ok(hostname) = hostname::get() {
-            self.hostname_label
-                .set_text(hostname.to_str().expect("hostname: invalid utf8"));
+            let hostname = hostname.to_str().expect("hostname: invalid utf8");
+            self.hostname_label.set_text(hostname);
+            self.topology_hostname_label.set_text(hostname);
         }
         self.parent_constructed();
-        self.set_port(DEFAULT_PORT);
         self.settings
             .replace(crate::settings_window::SettingsValues {
                 clipboard_enabled: true,
@@ -248,6 +228,7 @@ impl ObjectImpl for Window {
         obj.setup_icon();
         obj.setup_clients();
         obj.setup_authorized();
+        obj.refresh_topology();
     }
 }
 

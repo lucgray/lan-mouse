@@ -13,8 +13,8 @@
     </item>
   </menu>
   <template class="LanMouseWindow" parent="AdwApplicationWindow">
-    <property name="width-request">600</property>
-    <property name="height-request">700</property>
+    <property name="width-request">720</property>
+    <property name="height-request">720</property>
     <property name="title" translatable="yes">Mouskip</property>
     <property name="show-menubar">True</property>
     <property name="content">
@@ -22,15 +22,21 @@
         <property name="orientation">vertical</property>
         <child type="top">
           <object class="AdwHeaderBar">
-            <child type ="end">
+            <child type="end">
+              <object class="GtkButton">
+                <property name="icon-name">emblem-system-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Preferences</property>
+                <property name="action-name">app.preferences</property>
+                <style><class name="flat"/></style>
+              </object>
+            </child>
+            <child type="end">
               <object class="GtkMenuButton">
                 <property name="icon-name">open-menu-symbolic</property>
                 <property name="menu-model">main-menu</property>
               </object>
             </child>
-            <style>
-              <class name="flat"/>
-            </style>
+            <style><class name="flat"/></style>
           </object>
         </child>
         <child>
@@ -38,7 +44,6 @@
             <property name="title" translatable="yes">Connecting to service</property>
             <property name="subtitle" translatable="yes">Waiting for the service to become available</property>
             <property name="icon-name">dialog-warning-symbolic</property>
-            <property name="use-markup">False</property>
           </object>
         </child>
         <child>
@@ -71,246 +76,305 @@
         </child>
         <child>
           <object class="AdwToastOverlay" id="toast_overlay">
-            <child>
-              <object class="AdwStatusPage">
-                <property name="title" translatable="yes">Mouskip</property>
-                <property name="description" translatable="yes">Share your mouse and keyboard across computers</property>
-                <property name="icon-name">io.github.lucgray.Mouskip</property>
+            <property name="child">
+              <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">never</property>
+                <property name="propagate-natural-height">True</property>
                 <property name="child">
                   <object class="AdwClamp">
-                  <property name="maximum-size">600</property>
-                  <property name="tightening-threshold">0</property>
-                  <property name="child">
-                    <object class="GtkBox" id="service_controls">
-                    <property name="sensitive">False</property>
-                    <property name="orientation">vertical</property>
-                    <property name="spacing">12</property>
-                    <child>
-                      <object class="AdwPreferencesGroup" id="capture_emulation_group">
-                      <property name="title" translatable="yes">Capture / Emulation Status</property>
+                    <property name="maximum-size">680</property>
+                    <property name="tightening-threshold">420</property>
+                    <property name="child">
+                      <object class="GtkBox" id="service_controls">
+                        <property name="sensitive">False</property>
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">18</property>
+                        <property name="margin-start">18</property>
+                        <property name="margin-end">18</property>
+                        <property name="margin-top">16</property>
+                        <property name="margin-bottom">24</property>
                         <child>
-                          <object class="AdwActionRow" id="capture_status_row">
-                            <property name="title">input capture is disabled</property>
-                            <property name="subtitle">required for outgoing and incoming connections</property>
-                            <property name="icon-name">dialog-warning-symbolic</property>
+                          <object class="AdwPreferencesGroup" id="capture_emulation_group">
+                            <property name="title" translatable="yes">Capture / Emulation Status</property>
                             <child>
-                              <object class="GtkButton" id="input_capture_button">
-                                <property name="child">
-                                  <object class="AdwButtonContent">
-                                    <property name="icon-name">object-rotate-right-symbolic</property>
-                                    <property name="label" translatable="yes">Reenable</property>
+                              <object class="AdwActionRow" id="capture_status_row">
+                                <property name="title">input capture is disabled</property>
+                                <property name="subtitle">required for outgoing and incoming connections</property>
+                                <property name="icon-name">dialog-warning-symbolic</property>
+                                <child>
+                                  <object class="GtkButton" id="input_capture_button">
+                                    <property name="child">
+                                      <object class="AdwButtonContent">
+                                        <property name="icon-name">object-rotate-right-symbolic</property>
+                                        <property name="label" translatable="yes">Reenable</property>
+                                      </object>
+                                    </property>
+                                    <signal name="clicked" handler="handle_capture" swapped="true"/>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="pill"/>
+                                      <class name="flat"/>
+                                    </style>
                                   </object>
-                                </property>
-                                <signal name="clicked" handler="handle_capture" swapped="true"/>
-                                <property name="valign">center</property>
-                                <style>
-                                  <class name="pill"/>
-                                  <class name="flat"/>
-                                </style>
+                                </child>
+                                <style><class name="warning"/></style>
                               </object>
                             </child>
-                            <style>
-                              <class name="warning"/>
-                            </style>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="AdwActionRow" id="emulation_status_row">
-                            <property name="title">input emulation is disabled</property>
-                            <property name="subtitle">required for incoming connections</property>
-                            <property name="icon-name">dialog-warning-symbolic</property>
                             <child>
-                              <object class="GtkButton" id="input_emulation_button">
-                                <property name="child">
-                                  <object class="AdwButtonContent">
-                                    <property name="icon-name">object-rotate-right-symbolic</property>
-                                    <property name="label" translatable="yes">Reenable</property>
+                              <object class="AdwActionRow" id="emulation_status_row">
+                                <property name="title">input emulation is disabled</property>
+                                <property name="subtitle">required for incoming connections</property>
+                                <property name="icon-name">dialog-warning-symbolic</property>
+                                <child>
+                                  <object class="GtkButton" id="input_emulation_button">
+                                    <property name="child">
+                                      <object class="AdwButtonContent">
+                                        <property name="icon-name">object-rotate-right-symbolic</property>
+                                        <property name="label" translatable="yes">Reenable</property>
+                                      </object>
+                                    </property>
+                                    <property name="valign">center</property>
+                                    <signal name="clicked" handler="handle_emulation" swapped="true"/>
+                                    <style>
+                                      <class name="pill"/>
+                                      <class name="flat"/>
+                                    </style>
                                   </object>
-                                </property>
-                                <property name="valign">center</property>
-                                <signal name="clicked" handler="handle_emulation" swapped="true"/>
-                                <style>
-                                  <class name="pill"/>
-                                  <class name="flat"/>
-                                </style>
-                              </object>
-                            </child>
-                            <child>
-                            </child>
-                            <style>
-                              <class name="warning"/>
-                            </style>
-                          </object>
-                        </child>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwPreferencesGroup">
-                        <property name="title" translatable="yes">General</property>
-                        <!--
-                        <child>
-                          <object class="AdwActionRow">
-                            <property name="title" translatable="yes">enable</property>
-                            <child type="suffix">
-                              <object class="GtkSwitch">
-                                <property name="valign">center</property>
-                                <property name="tooltip-text" translatable="yes">enable</property>
+                                </child>
+                                <style><class name="warning"/></style>
                               </object>
                             </child>
                           </object>
                         </child>
-                        -->
                         <child>
-                          <object class="AdwActionRow">
-                            <property name="title" translatable="yes">hostname &#38;amp; port</property>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">14</property>
+                            <style><class name="topology-card"/></style>
                             <child>
-                              <object class="GtkButton" id="copy-hostname-button">
-                                    <!--<property name="icon-name">edit-copy-symbolic</property>-->
-                                <property name="valign">center</property>
-                                <signal name="clicked" handler="handle_copy_hostname" swapped="true"/>
+                              <object class="GtkBox">
+                                <property name="spacing">12</property>
                                 <child>
                                   <object class="GtkBox">
-                                    <property name="spacing">30</property>
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">3</property>
+                                    <property name="hexpand">True</property>
                                     <child>
-                                      <object class="GtkLabel" id="hostname_label">
-                                        <property name="label">&lt;span font_style=&quot;italic&quot; font_weight=&quot;light&quot; foreground=&quot;darkgrey&quot;&gt;could not determine hostname&lt;/span&gt;</property>
-                                        <property name="use-markup">true</property>
-                                        <property name="valign">center</property>
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Screen layout</property>
+                                        <property name="xalign">0</property>
+                                        <style><class name="title-3"/></style>
                                       </object>
                                     </child>
                                     <child>
-                                      <object class="GtkImage" id="hostname_copy_icon">
-                                        <property name="icon-name">edit-copy-symbolic</property>
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Arrange devices around this computer</property>
+                                        <property name="xalign">0</property>
+                                        <style><class name="dim-label"/></style>
                                       </object>
                                     </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="topology_status">
+                                    <property name="valign">center</property>
+                                    <property name="label">…</property>
+                                    <style><class name="topology-status"/></style>
                                   </object>
                                 </child>
                               </object>
                             </child>
                             <child>
-                              <object class="GtkEntry" id="port_entry">
-                                <property name="max-width-chars">5</property>
-                                <signal name="activate" handler="handle_port_edit_apply" swapped="true"/>
-                                <signal name="changed" handler="handle_port_changed" swapped="true"/>
-                                <!-- <signal name="delete-text" handler="handle_port_changed" swapped="true"/> -->
-                                <!-- <property name="title" translatable="yes">port</property> -->
-                                <property name="placeholder-text">4242</property>
-                                <property name="width-chars">5</property>
-                                <property name="xalign">0.5</property>
-                                <property name="valign">center</property>
-                                <!-- <property name="show-apply-button">True</property> -->
-                                <property name="input-purpose">GTK_INPUT_PURPOSE_DIGITS</property>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">10</property>
+                                <style><class name="topology-map"/></style>
+                                <child>
+                                  <object class="GtkBox" id="topology_top_slot">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
+                                    <property name="halign">center</property>
+                                    <property name="hexpand">True</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="spacing">10</property>
+                                    <property name="homogeneous">True</property>
+                                    <child>
+                                      <object class="GtkBox" id="topology_left_slot">
+                                        <property name="orientation">vertical</property>
+                                        <property name="spacing">8</property>
+                                        <property name="valign">center</property>
+                                        <property name="hexpand">True</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox">
+                                        <property name="orientation">vertical</property>
+                                        <property name="spacing">6</property>
+                                        <property name="valign">center</property>
+                                        <property name="halign">center</property>
+                                        <property name="hexpand">True</property>
+                                        <style><class name="topology-local"/></style>
+                                        <child>
+                                          <object class="GtkLabel">
+                                            <property name="label" translatable="yes">This device</property>
+                                            <style><class name="local-badge"/></style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkImage">
+                                            <property name="icon-name">io.github.lucgray.Mouskip</property>
+                                            <property name="pixel-size">38</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkLabel" id="topology_hostname_label">
+                                            <property name="label" translatable="yes">this computer</property>
+                                            <property name="ellipsize">end</property>
+                                            <style><class name="title-4"/></style>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkBox" id="topology_right_slot">
+                                        <property name="orientation">vertical</property>
+                                        <property name="spacing">8</property>
+                                        <property name="valign">center</property>
+                                        <property name="hexpand">True</property>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox" id="topology_bottom_slot">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
+                                    <property name="halign">center</property>
+                                    <property name="hexpand">True</property>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                             <child>
-                              <object class="GtkButton" id="port_edit_apply">
-                                <signal name="clicked" handler="handle_port_edit_apply" swapped="true"/>
-                                <property name="icon-name">object-select-symbolic</property>
-                                <property name="valign">center</property>
-                                <property name="visible">false</property>
-                                <property name="name">port-edit-apply</property>
-                                <style><class name="success"/></style>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkButton" id="port_edit_cancel">
-                                <signal name="clicked" handler="handle_port_edit_cancel" swapped="true"/>
-                                <property name="icon-name">process-stop-symbolic</property>
-                                <property name="valign">center</property>
-                                <property name="visible">false</property>
-                                <property name="name">port-edit-cancel</property>
-                                <style><class name="error"/></style>
+                              <object class="GtkBox">
+                                <property name="spacing">10</property>
+                                <property name="halign">center</property>
+                                <child>
+                                  <object class="GtkButton">
+                                    <signal name="clicked" handler="handle_add_client_pressed" swapped="true"/>
+                                    <property name="child">
+                                      <object class="AdwButtonContent">
+                                        <property name="icon-name">list-add-symbolic</property>
+                                        <property name="label" translatable="yes">Add device</property>
+                                      </object>
+                                    </property>
+                                    <style>
+                                      <class name="pill"/>
+                                      <class name="suggested-action"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="copy-hostname-button">
+                                    <property name="valign">center</property>
+                                    <property name="tooltip-text" translatable="yes">Copy this device's address</property>
+                                    <signal name="clicked" handler="handle_copy_hostname" swapped="true"/>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="spacing">8</property>
+                                        <child>
+                                          <object class="GtkImage" id="hostname_copy_icon">
+                                            <property name="icon-name">edit-copy-symbolic</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkLabel" id="hostname_label">
+                                            <property name="label" translatable="yes">Copy address</property>
+                                            <property name="ellipsize">end</property>
+                                            <property name="max-width-chars">22</property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </property>
+                                    <style><class name="pill"/></style>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                           </object>
                         </child>
                         <child>
-                          <object class="AdwActionRow" id="fingerprint_row">
-                            <property name="title" translatable="yes">certificate fingerprint</property>
-                            <property name="icon-name">auth-fingerprint-symbolic</property>
+                          <object class="AdwPreferencesGroup">
+                            <property name="title" translatable="yes">Devices</property>
+                            <property name="description" translatable="yes">Click a device card above to open its details</property>
                             <child>
-                              <object class="GtkButton" id="copy-fingerprint-button">
-                                <property name="icon-name">edit-copy-symbolic</property>
-                                <property name="valign">center</property>
-                                <signal name="clicked" handler="handle_copy_fingerprint" swapped="true"/>
+                              <object class="GtkListBox" id="client_list">
+                                <property name="selection-mode">none</property>
+                                <child type="placeholder">
+                                  <object class="AdwActionRow" id="client_placeholder">
+                                    <property name="title" translatable="yes">No devices yet</property>
+                                    <property name="subtitle" translatable="yes">Choose an empty side above or use Add device</property>
+                                  </object>
+                                </child>
+                                <style><class name="boxed-list"/></style>
                               </object>
                             </child>
                           </object>
                         </child>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwPreferencesGroup">
-                        <property name="title" translatable="yes">Connections</property>
-                        <property name="header-suffix">
-                          <object class="GtkButton">
-                            <signal name="clicked" handler="handle_add_client_pressed" swapped="true"/>
-                            <property name="child">
-                              <object class="AdwButtonContent">
-                                <property name="icon-name">list-add-symbolic</property>
-                                <property name="label" translatable="yes">Add</property>
+                        <child>
+                          <object class="AdwPreferencesGroup">
+                            <property name="title" translatable="yes">Authorized devices</property>
+                            <property name="description" translatable="yes">Devices allowed to control this computer</property>
+                            <property name="header-suffix">
+                              <object class="GtkButton">
+                                <signal name="clicked" handler="handle_add_cert_fingerprint" swapped="true"/>
+                                <property name="child">
+                                  <object class="AdwButtonContent">
+                                    <property name="icon-name">auth-fingerprint-symbolic</property>
+                                    <property name="label" translatable="yes">Authorize</property>
+                                  </object>
+                                </property>
+                                <style><class name="flat"/></style>
                               </object>
                             </property>
-                          <style>
-                            <class name="flat"/>
-                          </style>
-                          </object>
-                        </property>
-                        <child>
-                          <object class="GtkListBox" id="client_list">
-                            <property name="selection-mode">none</property>
-                            <child type="placeholder">
-                              <object class="AdwActionRow" id="client_placeholder">
-                                <property name="title" translatable="yes">No connections!</property>
-                                <property name="subtitle" translatable="yes">add a new client via the + button</property>
-                              </object>
-                            </child>
-                            <style>
-                              <class name="boxed-list" />
-                            </style>
-                          </object>
-                        </child>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwPreferencesGroup">
-                        <property name="title" translatable="yes">Incoming Connections</property>
-                        <property name="header-suffix">
-                          <object class="GtkButton">
-                            <signal name="clicked" handler="handle_add_cert_fingerprint" swapped="true"/>
-                            <property name="child">
-                              <object class="AdwButtonContent">
+                            <child>
+                              <object class="AdwActionRow" id="fingerprint_row">
+                                <property name="title" translatable="yes">This device's fingerprint</property>
                                 <property name="icon-name">auth-fingerprint-symbolic</property>
-                                <property name="label" translatable="yes">Authorize</property>
-                              </object>
-                            </property>
-                            <style>
-                              <class name="flat"/>
-                            </style>
-                          </object>
-                        </property>
-                        <child>
-                          <object class="GtkListBox" id="authorized_list">
-                            <property name="selection-mode">none</property>
-                            <child type="placeholder">
-                              <object class="AdwActionRow" id="authorized_placeholder">
-                                <property name="title" translatable="yes">no devices registered!</property>
-                                <property name="subtitle" translatable="yes">authorize a new device via the "Authorize" button</property>
+                                <child>
+                                  <object class="GtkButton" id="copy-fingerprint-button">
+                                    <property name="icon-name">edit-copy-symbolic</property>
+                                    <property name="tooltip-text" translatable="yes">Copy fingerprint</property>
+                                    <property name="valign">center</property>
+                                    <signal name="clicked" handler="handle_copy_fingerprint" swapped="true"/>
+                                    <style><class name="flat"/></style>
+                                  </object>
+                                </child>
                               </object>
                             </child>
-                            <style>
-                              <class name="boxed-list" />
-                            </style>
+                            <child>
+                              <object class="GtkListBox" id="authorized_list">
+                                <property name="selection-mode">none</property>
+                                <child type="placeholder">
+                                  <object class="AdwActionRow" id="authorized_placeholder">
+                                    <property name="title" translatable="yes">No authorized devices</property>
+                                    <property name="subtitle" translatable="yes">Use Authorize to add a device fingerprint</property>
+                                  </object>
+                                </child>
+                                <style><class name="boxed-list"/></style>
+                              </object>
+                            </child>
                           </object>
                         </child>
                       </object>
-                    </child>
-                    </object>
-                  </property>
+                    </property>
                   </object>
                 </property>
               </object>
-            </child>
+            </property>
           </object>
         </child>
       </object>

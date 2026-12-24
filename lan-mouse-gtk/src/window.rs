@@ -14,9 +14,7 @@ use gtk::{
 use crate::i18n::gettext;
 use mouskip_brand as brand;
 
-use lan_mouse_ipc::{
-    ClientConfig, ClientHandle, ClientState, DEFAULT_PORT, FrontendRequest, Position,
-};
+use lan_mouse_ipc::{ClientConfig, ClientHandle, ClientState, FrontendRequest, Position};
 
 use crate::{
     authorization_window::AuthorizationWindow,
@@ -241,10 +239,41 @@ impl Window {
                                         2 => Position::Top,
                                         _ => Position::Bottom,
                                     };
+                                    let current_handle = client.handle();
+                                    let old_position =
+                                        Window::parse_position(&client.get_data().position);
+                                    let occupant = window
+                                        .clients()
+                                        .iter::<ClientObject>()
+                                        .filter_map(Result::ok)
+                                        .find(|other| {
+                                            other.handle() != current_handle
+                                                && Window::parse_position(
+                                                    &other.get_data().position,
+                                                ) == position
+                                        });
+                                    if let Some(other) = occupant {
+                                        let name = other
+                                            .get_data()
+                                            .hostname
+                                            .unwrap_or_else(|| crate::i18n::gettext("device"));
+                                        window.request(FrontendRequest::UpdatePosition(
+                                            other.handle(),
+                                            old_position,
+                                        ));
+                                        window.show_toast(
+                                            crate::i18n::tr(
+                                                "swapped positions with {device}",
+                                                &[("device", &name)],
+                                            )
+                                            .as_str(),
+                                        );
+                                    }
                                     window.request(FrontendRequest::UpdatePosition(
-                                        client.handle(),
+                                        current_handle,
                                         position,
                                     ));
+                                    window.refresh_topology();
                                 }
                             }
                         ),
@@ -280,6 +309,212 @@ impl Window {
         });
     }
 
+    fn clear_slot(slot: &gtk::Box) {
+        while let Some(child) = slot.first_child() {
+            slot.remove(&child);
+        }
+    }
+
+    fn position_label(position: Position) -> String {
+        crate::i18n::gettext(match position {
+            Position::Left => "Left",
+            Position::Right => "Right",
+            Position::Top => "Top",
+            Position::Bottom => "Bottom",
+        })
+    }
+
+    fn parse_position(value: &str) -> Position {
+        match value {
+            "right" => Position::Right,
+            "top" => Position::Top,
+            "bottom" => Position::Bottom,
+            _ => Position::Left,
+        }
+    }
+
+    fn empty_topology_slot(&self, position: Position) -> gtk::Button {
+        let label = gtk::Label::new(Some(&crate::i18n::tr(
+            "Add on the {position}",
+            &[("position", &Self::position_label(position))],
+        )));
+        label.add_css_class("dim-label");
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        content.set_valign(gtk::Align::Center);
+        content.set_halign(gtk::Align::Center);
+        let plus = gtk::Label::new(Some("+"));
+        plus.add_css_class("topology-plus");
+        content.append(&plus);
+        content.append(&label);
+        let button = gtk::Button::new();
+        button.set_child(Some(&content));
+        button.add_css_class("topology-empty");
+        button.set_hexpand(true);
+        button.connect_clicked(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                window
+                    .imp()
+                    .pending_positions
+                    .borrow_mut()
+                    .push_back(position);
+                window.request_client_create();
+            }
+        ));
+        button
+    }
+
+    fn client_topology_card(&self, client: &ClientObject) -> gtk::Box {
+        let data = client.get_data();
+        let position = Self::parse_position(&data.position);
+        let name = data
+            .hostname
+            .clone()
+            .unwrap_or_else(|| crate::i18n::gettext("Unnamed device"));
+
+        let icon = gtk::Image::from_icon_name("computer-symbolic");
+        icon.set_pixel_size(22);
+        icon.add_css_class("dim-label");
+        let name_label = gtk::Label::new(Some(&name));
+        name_label.add_css_class("topology-device-name");
+        name_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        name_label.set_max_width_chars(14);
+        let state = if data.active {
+            crate::i18n::gettext("edge enabled")
+        } else {
+            crate::i18n::gettext("paused")
+        };
+        let sub_label = gtk::Label::new(Some(&format!(
+            "{} · {}",
+            Self::position_label(position),
+            state
+        )));
+        sub_label.add_css_class("dim-label");
+        sub_label.add_css_class("topology-device-subtitle");
+
+        let text_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        text_box.set_halign(gtk::Align::Center);
+        text_box.append(&name_label);
+        text_box.append(&sub_label);
+
+        let switch = gtk::Switch::new();
+        switch.set_active(data.active);
+        switch.set_state(data.active);
+        switch.set_valign(gtk::Align::Center);
+        switch.set_halign(gtk::Align::Center);
+        let handle = data.handle;
+        switch.connect_state_set(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, state| {
+                window.request(FrontendRequest::Activate(handle, state));
+                glib::Propagation::Stop
+            }
+        ));
+
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        content.set_halign(gtk::Align::Center);
+        content.set_valign(gtk::Align::Center);
+        content.append(&icon);
+        content.append(&text_box);
+        content.append(&switch);
+
+        let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        card.append(&content);
+        card.add_css_class("topology-device");
+        if data.active {
+            card.add_css_class("active");
+        }
+        card.set_hexpand(true);
+        card.set_focusable(true);
+        let click = gtk::GestureClick::new();
+        click.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        click.connect_released(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[weak]
+            switch,
+            move |gesture, _, x, y| {
+                if let Some(card) = gesture
+                    .widget()
+                    .and_then(|widget| widget.downcast::<gtk::Box>().ok())
+                {
+                    let point = gtk::graphene::Point::new(x as f32, y as f32);
+                    if switch
+                        .compute_bounds(&card)
+                        .is_some_and(|bounds| bounds.contains_point(&point))
+                    {
+                        return;
+                    }
+                }
+                window.reveal_client(handle);
+            }
+        ));
+        card.add_controller(click);
+        card
+    }
+
+    fn reveal_client(&self, handle: ClientHandle) {
+        if let Some(row) = self.row_for_handle(handle) {
+            row.set_expanded(true);
+            row.grab_focus();
+        }
+    }
+
+    pub(super) fn refresh_topology(&self) {
+        let imp = self.imp();
+        let slots = [
+            (Position::Top, imp.topology_top_slot.get()),
+            (Position::Left, imp.topology_left_slot.get()),
+            (Position::Right, imp.topology_right_slot.get()),
+            (Position::Bottom, imp.topology_bottom_slot.get()),
+        ];
+        for (_, slot) in &slots {
+            Self::clear_slot(slot);
+        }
+        let clients = self
+            .clients()
+            .iter::<ClientObject>()
+            .filter_map(Result::ok)
+            .collect::<Vec<_>>();
+        for (position, slot) in &slots {
+            let matching = clients
+                .iter()
+                .filter(|client| Self::parse_position(&client.get_data().position) == *position)
+                .collect::<Vec<_>>();
+            if matching.is_empty() {
+                slot.append(&self.empty_topology_slot(*position));
+            } else {
+                for client in matching {
+                    slot.append(&self.client_topology_card(client));
+                }
+            }
+        }
+        let active = clients
+            .iter()
+            .filter(|client| client.get_data().active)
+            .count();
+        let ready = imp.capture_active.get() && imp.emulation_active.get();
+        let status = if ready {
+            if active == 1 {
+                crate::i18n::gettext("1 device ready")
+            } else {
+                crate::i18n::tr("{count} devices ready", &[("count", &active.to_string())])
+            }
+        } else {
+            crate::i18n::gettext("input sharing needs attention")
+        };
+        imp.topology_status.set_label(&status);
+        if let Ok(hostname) = hostname::get() {
+            if let Some(hostname) = hostname.to_str() {
+                imp.topology_hostname_label.set_label(hostname);
+            }
+        }
+    }
+
     fn create_client_row(&self, client_object: &ClientObject) -> ClientRow {
         let row = ClientRow::new(client_object);
         row.bind(client_object);
@@ -302,6 +537,10 @@ impl Window {
         self.clients().append(&client);
         self.update_placeholder_visibility();
         self.update_dns_state(handle, !state.ips.is_empty());
+        if let Some(position) = self.imp().pending_positions.borrow_mut().pop_front() {
+            self.request(FrontendRequest::UpdatePosition(handle, position));
+        }
+        self.refresh_topology();
     }
 
     pub(super) fn update_client_list(
@@ -318,11 +557,10 @@ impl Window {
         }
     }
 
-    pub(super) fn update_port(&self, port: u16, msg: Option<String>) {
+    pub(super) fn update_port(&self, _port: u16, msg: Option<String>) {
         if let Some(msg) = msg {
             self.show_toast(msg.as_str());
         }
-        self.imp().set_port(port);
     }
 
     fn client_idx(&self, handle: ClientHandle) -> Option<usize> {
@@ -341,6 +579,7 @@ impl Window {
         if self.clients().n_items() == 0 {
             self.update_placeholder_visibility();
         }
+        self.refresh_topology();
     }
 
     pub(super) fn update_client_config(&self, handle: ClientHandle, client: ClientConfig) {
@@ -351,6 +590,7 @@ impl Window {
         row.set_hostname(client.hostname);
         row.set_port(client.port);
         row.set_position(client.pos);
+        self.refresh_topology();
     }
 
     pub(super) fn update_client_state(&self, handle: ClientHandle, state: ClientState) {
@@ -383,6 +623,7 @@ impl Window {
             crate::client_object::peer_commit_to_string(state.peer_commit),
         );
         row.refresh_version_status();
+        self.refresh_topology();
     }
 
     fn client_object_for_handle(&self, handle: ClientHandle) -> Option<ClientObject> {
@@ -401,18 +642,6 @@ impl Window {
         }
     }
 
-    fn request_port_change(&self) {
-        let port = self
-            .imp()
-            .port_entry
-            .get()
-            .text()
-            .as_str()
-            .parse::<u16>()
-            .unwrap_or(DEFAULT_PORT);
-        self.request(FrontendRequest::ChangePort(port));
-    }
-
     fn request_capture(&self) {
         self.request(FrontendRequest::EnableCapture);
     }
@@ -422,6 +651,32 @@ impl Window {
     }
 
     fn request_client_create(&self) {
+        if self.imp().pending_positions.borrow().is_empty() {
+            let occupied = self
+                .clients()
+                .iter::<ClientObject>()
+                .filter_map(Result::ok)
+                .map(|client| Self::parse_position(&client.get_data().position))
+                .collect::<Vec<_>>();
+            if let Some(position) = [
+                Position::Left,
+                Position::Right,
+                Position::Top,
+                Position::Bottom,
+            ]
+            .into_iter()
+            .find(|position| !occupied.contains(position))
+            {
+                self.imp()
+                    .pending_positions
+                    .borrow_mut()
+                    .push_back(position);
+            } else {
+                self.show_toast(&crate::i18n::gettext(
+                    "all sides are occupied; the new device will share the left edge",
+                ));
+            }
+        }
         self.request(FrontendRequest::Create);
     }
 
@@ -577,6 +832,7 @@ impl Window {
         self.imp().service_controls.set_sensitive(false);
         self.clients().remove_all();
         self.authorized().remove_all();
+        self.refresh_topology();
         self.update_placeholder_visibility();
         self.update_auth_placeholder_visibility();
         self.set_pk_fp(&gettext("Service disconnected"));
@@ -635,11 +891,13 @@ impl Window {
     pub(super) fn set_capture(&self, active: bool) {
         self.imp().capture_active.replace(active);
         self.update_capture_emulation_status();
+        self.refresh_topology();
     }
 
     pub(super) fn set_emulation(&self, active: bool) {
         self.imp().emulation_active.replace(active);
         self.update_capture_emulation_status();
+        self.refresh_topology();
     }
 
     #[cfg(target_os = "macos")]
@@ -954,6 +1212,7 @@ impl Window {
 #[cfg(test)]
 mod recovery_tests {
     use super::*;
+    use lan_mouse_ipc::DEFAULT_PORT;
     use std::sync::atomic::Ordering;
 
     #[test]
