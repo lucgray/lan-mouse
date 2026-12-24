@@ -1,7 +1,7 @@
-﻿<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Lan Mouse"
-		   Manufacturer="Ferdinand Schober"
-		   Version="0.10.0.0"
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Mouskip"
+		   Manufacturer="lucgray"
+		   Version="0.11.0.0"
 		   UpgradeCode="{a330cd60-4c35-4a54-8bb6-75b3049b46c6}">
     <MajorUpgrade DowngradeErrorMessage="!(loc.DowngradeError)" />
 

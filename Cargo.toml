@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "mouskip-brand",
     "lan-mouse-intl",
     "input-capture",
     "input-emulation",
@@ -12,11 +13,11 @@ members = [
 
 [package]
 name = "lan-mouse"
-description = "Software KVM Switch / mouse & keyboard sharing software for Local Area Networks"
+description = "Share your mouse and keyboard across computers"
 version = "0.11.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/feschber/lan-mouse"
+repository = "https://github.com/lucgray/mouskip"
 
 [profile.release]
 codegen-units = 1
@@ -39,6 +40,7 @@ lan-mouse-cli = { path = "lan-mouse-cli", version = "0.3.0" }
 lan-mouse-gtk = { path = "lan-mouse-gtk", version = "0.11.0", optional = true }
 lan-mouse-ipc = { path = "lan-mouse-ipc", version = "0.3.0" }
 lan-mouse-proto = { path = "lan-mouse-proto", version = "0.3.0" }
+mouskip-brand = { path = "mouskip-brand", version = "0.1.0" }
 shadow-rs = { version = "1.2.0", features = ["metadata"] }
 
 toml = "0.8"
@@ -125,11 +127,11 @@ rdp_emulation = ["input-emulation/remote_desktop_portal"]
 evdev_emulation = ["input-emulation/evdev"]
 
 [package.metadata.bundle]
-name = "Lan Mouse"
-icon = ["target/icon.icns", "lan-mouse-gtk/resources/de.feschber.LanMouse.svg"]
-identifier = "de.feschber.LanMouse"
+name = "Mouskip"
+icon = ["target/icon.icns", "lan-mouse-gtk/resources/icons/256x256/apps/io.github.lucgray.Mouskip.png"]
+identifier = "io.github.lucgray.Mouskip"
 deb_depends = [ "libadwaita-1-0" ]
-resources = ["target/menubar-template.png"]
+resources = ["build-aux/macos/menubar-template.png"]
 
 [package.metadata.bundle.osx]
 info_plist_exts = ["build-aux/macos-lsui-element.plist"]

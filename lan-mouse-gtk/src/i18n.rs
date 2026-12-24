@@ -72,7 +72,7 @@ include!(concat!(env!("OUT_DIR"), "/languages.rs"));
 /// textdomain name — only libintl consumes it (unix); the in-crate
 /// catalog lookup keys off LANGUAGES directly
 #[cfg(unix)]
-pub const DOMAIN: &str = "lan-mouse";
+pub const DOMAIN: &str = "mouskip";
 
 /// Initialize gettext: apply the language configured in config.toml,
 /// extract the embedded catalogs, and bind the text domain.
@@ -132,7 +132,7 @@ fn extract_translations() -> PathBuf {
         .ok()
         .and_then(|p| p.parent().map(|d| d.join("share").join("locale")));
     for (lang, bytes) in LANGUAGES {
-        let rel = PathBuf::from(lang).join("LC_MESSAGES").join("lan-mouse.mo");
+        let rel = PathBuf::from(lang).join("LC_MESSAGES").join("mouskip.mo");
         for root in [Some(&data_root), exe_root.as_ref()].into_iter().flatten() {
             let path = root.join(&rel);
             // skip only when the bytes on disk already match — a stale
@@ -151,7 +151,7 @@ fn extract_translations() -> PathBuf {
     data_root
 }
 
-/// Register `lan-mouse` (and UTF-8 codeset) with the intl implementation
+/// Register `mouskip` (and UTF-8 codeset) with the intl implementation
 /// GTK actually uses — found by probing the dlls GTK links. Without a
 /// bound domain, `.ui` translatable strings fall back to the untranslated
 /// msgid even though the `.mo` file exists.
@@ -175,7 +175,7 @@ fn bind_platform_domain(root: &Path) {
 
     let wide = |s: &OsStr| -> Vec<u16> { s.encode_wide().chain(Some(0)).collect() };
     let dir_wide = wide(root.as_os_str());
-    let domain_mb = c"lan-mouse";
+    let domain_mb = c"mouskip";
 
     // intl providers GTK4 windows builds may carry: gvsbuild ships the
     // proxy-libintl inside glib-2.0-0.dll / intl-8.dll exporting
@@ -373,7 +373,7 @@ fn config_file_path() -> Option<PathBuf> {
 }
 
 /// Write the embedded `.mo` catalogs to `<temp>/lan-mouse/locale/<lang>/
-/// LC_MESSAGES/lan-mouse.mo` and return the locale root for bindtextdomain.
+/// LC_MESSAGES/mouskip.mo` and return the locale root for bindtextdomain.
 #[cfg(unix)]
 fn extract_translations() -> PathBuf {
     let root = env::temp_dir().join("lan-mouse").join("locale");

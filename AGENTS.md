@@ -1,8 +1,8 @@
-# Lan Mouse Agent Instructions
+# Mouskip Agent Instructions
 
 ## Overview
 
-Lan Mouse is an open-source Software KVM sharing mouse/keyboard input across local networks. The Rust workspace combines a GTK frontend, CLI/daemon mode, and multi-OS capture/emulation backends for Linux, Windows, and macOS.
+Mouskip is an AI-maintained fork of Lan Mouse: an open-source Software KVM sharing mouse/keyboard input across local networks. The Rust workspace combines a GTK frontend, CLI/daemon mode, and multi-OS capture/emulation backends for Linux, Windows, and macOS.
 
 ## Core principles
 
@@ -94,7 +94,7 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 Use the templates under `.github/ISSUE_TEMPLATE/`. A well-formed report includes:
 
-- **Environment**: OS + version, display server/compositor (`echo $XDG_SESSION_TYPE`), Lan Mouse version/commit, role (sender/receiver), backend flags.
+- **Environment**: OS + version, display server/compositor (`echo $XDG_SESSION_TYPE`), Mouskip version/commit, role (sender/receiver), backend flags.
 - **Reproduction**: minimal numbered steps; state whether it reproduces on the physical keyboard/mouse.
 - **Expected vs actual behavior.**
 - **Logs**: `LAN_MOUSE_LOG_LEVEL=debug` output, attached as file — never screenshot text.

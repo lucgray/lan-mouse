@@ -1,92 +1,80 @@
-# Lan Mouse (lucgray fork)
+# Mouskip | 跳鼠
+
+**中文（默认）** | [English](README.en.md)
 
 > [!WARNING]
-> **This is an AI-maintained fork of [feschber/lan-mouse](https://github.com/feschber/lan-mouse).**
+> **Mouskip 是一个由 AI 协助维护、主要供个人使用的 [feschber/lan-mouse](https://github.com/feschber/lan-mouse) fork。**
 >
-> It exists for personal use: upstream merges pull requests slowly, so this
-> fork cherry-picks and merges reviewed-but-unmerged community fix PRs.
-> Merge review and conflict resolution are done with AI assistance and are
-> necessarily rougher than upstream's own review — expect rough edges.
+> 它存在的原因是上游合并 PR 较慢：这个 fork 会挑选并合并已经过社区审阅、
+> 但尚未合入上游的修复。合并审阅和冲突处理有 AI 参与，因此必然比上游
+> 正式维护的版本更粗糙，边角问题也更多。严肃生产环境请优先使用
+> [上游 Lan Mouse](https://github.com/feschber/lan-mouse)。
 >
-> For anything serious, use [upstream](https://github.com/feschber/lan-mouse).
-> Fixes merged here so far: unbounded `SendInput` retry, unreachable-peer
-> `Leave` spam, libei panic on drop, high-resolution scroll accumulation,
-> macOS display hotplug, RustSec advisories, bounded per-peer cleanup +
-> `WouldBlock` retry, libei capture-update coalescing, unified cross-OS
-> scroll direction, macOS bidirectional capture loops, inactive-window raise,
-> app relaunch, Hangul key, modifier injection (#450), Caps Lock toggle —
-plus feature merges: per-client hotkey switching, key/chord remapping and
-scroll inversion (`[input_pre_processing]`), cross-axis warp position
-preservation, scroll-direction unification, macOS receive loops +
-hotplug/relaunch fixes, a Windows service mode with MSI packaging, and
-clipboard sharing for text, images and files (`enable_clipboard`).
+> Mouskip 与 Lan Mouse 保持网络协议兼容。产品名、图标、应用 ID 和安装包
+> 品牌已经改为 Mouskip；`lan-mouse` 可执行文件、配置目录、环境变量、IPC
+> socket、部分服务名和部分发布产物名称仍暂时保留，作为兼容标识。
+>
+> English: this is a rough AI-maintained personal-use fork of upstream Lan Mouse.
+> Use upstream for anything serious.
 
-[![CI](https://github.com/feschber/lan-mouse/actions/workflows/rust.yml/badge.svg)](https://github.com/feschber/lan-mouse/actions/workflows/rust.yml) [![Cachix](https://github.com/feschber/lan-mouse/actions/workflows/cachix.yml/badge.svg)](https://github.com/feschber/lan-mouse/actions/workflows/cachix.yml) [![Release](https://github.com/feschber/lan-mouse/actions/workflows/release.yml/badge.svg)](https://github.com/feschber/lan-mouse/actions/workflows/release.yml)
+[![CI](https://github.com/lucgray/mouskip/actions/workflows/rust.yml/badge.svg)](https://github.com/lucgray/mouskip/actions/workflows/rust.yml) [![Release](https://github.com/lucgray/mouskip/actions/workflows/release.yml/badge.svg)](https://github.com/lucgray/mouskip/actions/workflows/release.yml) [![license](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](https://github.com/lucgray/mouskip/blob/main/Cargo.toml)
 
-[![crates.io](https://img.shields.io/crates/v/lan-mouse.svg)](https://crates.io/crates/lan-mouse)  [![license](https://img.shields.io/crates/l/lan-mouse.svg)](https://github.com/feschber/lan-mouse/blob/main/Cargo.toml)
+一套键鼠，操作多台电脑。
 
-Lan Mouse is a *cross-platform* mouse and keyboard sharing software similar to universal-control on Apple devices.
-It allows for using multiple PCs via a single set of mouse and keyboard.
-This is also known as a Software KVM switch.
+鼠标一跳，键盘跟上。Mouse jumps. Keyboard follows.
 
-Goal of this project is to be an open-source alternative to proprietary tools like [Synergy 2/3](https://symless.com/synergy), [Share Mouse](https://www.sharemouse.com/de/)
-and other open source tools like [Deskflow](https://github.com/deskflow/deskflow) or [Input Leap](https://github.com/input-leap) (Synergy fork).
+Mouskip（跳鼠）是跨平台鼠标和键盘共享工具，类似 Apple 设备上的
+通用控制。同一套鼠标和键盘可以在局域网中的多台电脑之间移动，相当于
+软件 KVM。它使用 Rust 编写，默认提供 GTK 4 / libadwaita 图形界面。
 
-Focus lies on performance, ease of use and a maintainable implementation that can be expanded to support additional backends for e.g. Android, iOS, ... in the future.
+<p>
+    <img alt="Mouskip 中文界面" src="/screenshots/mouskip-zh.png?raw=true" width="49%">
+    <img alt="Mouskip English UI" src="/screenshots/mouskip.png?raw=true" width="49%">
+</p>
 
-***blazingly fast™*** because it's written in rust.
+## 加密
 
-- _Now with a gtk frontend_
+Mouskip 使用 [WebRTC.rs](https://github.com/webrtc-rs/webrtc) 提供的 DTLS
+实现加密所有网络流量。目前没有对计时侧信道攻击的额外缓解措施。
 
-<picture>
-    <source media="(prefers-color-scheme: dark)" srcset="/screenshots/dark.png?raw=true">
-    <source media="(prefers-color-scheme: light)" srcset="/screenshots/light.png?raw=true">
-    <img alt="Screenshot of Lan-Mouse" srcset="/screenshots/dark.png">
-</picture>
+## 系统支持
 
+当前主流桌面环境和操作系统大多已支持，包括：
 
-## Encryption
-
-Lan Mouse encrypts all network traffic using the DTLS implementation provided by [WebRTC.rs](https://github.com/webrtc-rs/webrtc).
-There are currently no mitigations in place for timing side-channel attacks.
-
-## OS Support
-
-Most current desktop environments and operating systems are fully supported, this includes
-- GNOME >= 45
-- KDE Plasma >= 6.1
-- Most wlroots based compositors, including Sway (>= 1.8), Hyprland and Wayfire
+- GNOME 45 及以上
+- KDE Plasma 6.1 及以上
+- 大多数基于 wlroots 的合成器，包括 Sway 1.8+、Hyprland 和 Wayfire
 - Windows
-- MacOS
+- macOS
 
-
-### Caveats / Known Issues
+### 注意事项和已知问题
 
 > [!Important]
-> - **X11** currently only has support for input emulation, i.e. can only be used on the receiving end.
+> - **X11** 目前只支持输入模拟，也就是只能作为接收端。
 >
-> - **Sway / wlroots**: Wlroots based compositors without libei support on the receiving end currently do not handle modifier events on the client side.
-> This results in CTRL / SHIFT / ALT / SUPER keys not working with a sending device that is NOT using the `layer-shell` backend
+> - **Sway / wlroots**：不支持 libei 的 wlroots 接收端目前无法在客户端侧
+>   正确处理修饰键事件。结果是，当发送端没有使用 `layer-shell` 后端时，
+>   Ctrl、Shift、Alt、Super 可能无法正常工作。
 >
-> - **Wayfire**: If you are using [Wayfire](https://github.com/WayfireWM/wayfire), make sure to use a recent version (must be newer than October 23rd) and **add `shortcuts-inhibit` to the list of plugins in your wayfire config!**
-> Otherwise input capture will not work.
+> - **Wayfire**：如果使用 [Wayfire](https://github.com/WayfireWM/wayfire)，
+>   请使用 2023 年 10 月 23 日之后的新版本，并在 Wayfire 配置的插件列表中
+>   加入 `shortcuts-inhibit`，否则输入捕获无法工作。
 >
-> - **Windows**: The mouse cursor will be invisible when sending input to a Windows system if
-> there is no real mouse connected to the machine. As a workaround, enable
-> *Settings → Bluetooth & devices → Mouse → Mouse keys* ("Control your mouse with a keypad")
-> on the Windows machine — Windows then shows and moves a cursor even without a
-> physical mouse attached.
+> - **Windows**：向一台没有连接实体鼠标的 Windows 机器发送输入时，鼠标
+>   指针可能不可见。解决方法：在 Windows 机器上打开
+>   “设置 → 蓝牙和其他设备 → 鼠标 → 鼠标键”（用键盘控制鼠标），Windows
+>   就会显示并移动鼠标指针。
 
-For more detailed information about os support see [Detailed OS Support](#detailed-os-support)
+更完整的平台和后端矩阵见[详细系统支持](#详细系统支持)。
 
-### evdev emulation backend (Linux)
+### evdev 输入模拟后端（Linux）
 
-On Linux, Lan Mouse can emulate input through a virtual `evdev`/`uinput` device.
-This backend works independently of the compositor and is useful as a fallback on
-systems without a working remote desktop portal (for example COSMIC).
+在 Linux 上，Mouskip 可以通过虚拟 `evdev`/`uinput` 设备模拟输入。这个
+后端不依赖具体合成器，适合作为远程桌面 portal 不可用时的回退方案
+（例如 COSMIC）。
 
-It requires access to `/dev/uinput`. Rather than running as root, grant your user
-access with a dedicated group and a udev rule:
+它需要访问 `/dev/uinput`。不建议直接以 root 运行，可以通过专用用户组和
+udev 规则授权：
 
 ```sh
 sudo groupadd --system lan-mouse
@@ -94,210 +82,141 @@ sudo usermod -aG lan-mouse <username>
 echo 'KERNEL=="uinput", GROUP="lan-mouse"' | sudo tee /lib/udev/rules.d/05-lan-mouse.rules
 ```
 
-Log out and back in (or reboot) for the group change to take effect. When
-`/dev/uinput` is accessible, the `evdev` backend is preferred automatically; if it
-is not accessible, Lan Mouse falls back to the other emulation backends. It can
-also be selected explicitly with `--emulation-backend evdev` or via
-`emulation_backend = "evdev"` in the config.
+注销重新登录（或重启）后用户组才会生效。`/dev/uinput` 可访问时会自动
+优先使用 `evdev`；不可访问时会回退到其他输入模拟后端。也可以用
+`--emulation-backend evdev` 或配置文件里的 `emulation_backend = "evdev"`
+显式选择。
 
-### Android & IOS
+### Android 和 iOS
 
-A proof of concept for an Android / IOS Application by [rohitsangwan01](https://github.com/rohitsangwan01) can be found [here](https://github.com/rohitsangwan01/lan-mouse-mobile).
-It can be used as a remote control for any device supported by Lan Mouse.
+[rohitsangwan01](https://github.com/rohitsangwan01) 提供了 Android / iOS
+应用的概念验证：[lan-mouse-mobile](https://github.com/rohitsangwan01/lan-mouse-mobile)。
+它可以作为 Mouskip 支持的设备的远程控制端。
 
-## Installation
+## 安装
 
-<details>
-    <summary>Arch Linux</summary>
+Mouskip 目前只从这个 fork 的 [GitHub Releases](https://github.com/lucgray/mouskip/releases)
+分发。各发行版仓库、`winget`、nixpkgs、Terra、AUR 等上游分发渠道里的
+`lan-mouse` 包安装的是上游 Lan Mouse，不是 Mouskip。
 
-Lan Mouse can be installed from the [official repositories](https://archlinux.org/packages/extra/x86_64/lan-mouse/):
+### Windows
 
-```sh
-pacman -S lan-mouse
-```
+下载 Windows MSI/bootstrapper 安装器或便携 zip。安装器包含所需 GTK
+运行时，并注册 Windows 服务和防火墙规则。安装后的服务显示名是 Mouskip；
+服务 ID 和可执行文件名仍为 `lan-mouse`，用于过渡期兼容。
 
-The prerelease version (following `main`) is available on the AUR:
+### macOS
 
-```sh
-paru -S lan-mouse-git
-```
-</details>
+1. 从 Releases 页面下载对应 Mac 架构（Intel 或 ARM）的包。
+2. 解压。
+3. 执行 `xattr -rd com.apple.quarantine "Mouskip.app"` 移除隔离标记。
+4. 启动 `Mouskip.app`，并授予“输入监控”和“辅助功能”权限。
+5. 使用菜单栏图标打开设置窗口或退出 Mouskip。打包后的 macOS 版本
+   默认作为菜单栏应用运行，不保留 Dock 图标。
 
+### Linux
 
-<details>
-    <summary>Nix (OS)</summary>
+Releases 中提供预编译二进制。GTK 4 和 libadwaita 运行时依赖需要另行安装。
 
-- nixpkgs: [search.nixos.org](https://search.nixos.org/packages?channel=unstable&show=lan-mouse&from=0&size=50&sort=relevance&type=packages&query=lan-mouse)
-- flake: [README.md](./nix/README.md)
-</details>
-
-<details>
-    <summary>Fedora</summary>
-You can install Lan Mouse from the [Terra Repository](https://terra.fyralabs.com).
-
-
-After enabling Terra:
+手动安装：
 
 ```sh
-dnf install lan-mouse
-```
-</details>
-
-<details>
-    <summary>MacOS</summary>
-
-- Download the package for your Mac (Intel or ARM) from the releases page
-- Unzip it
-- Remove the quarantine with `xattr -rd com.apple.quarantine "Lan Mouse.app"`
-- Launch the app
-- Use the menu bar item to open the settings window or quit Lan Mouse. Bundled macOS builds run as a menu bar app and do not keep a Dock icon visible.
-- Grant accessibility permissions in System Preferences
-
-</details>
-
-<details>
-    <summary>Windows</summary>
-
-Lan Mouse can be installed from the [winget community repositories](https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/feschber/LanMouse):
-
-```sh
-winget install lan-mouse
-```
-
-</details>
-
-<details>
-    <summary>Manual Installation</summary>
-
-First make sure to [install the necessary dependencies](#installing-dependencies-for-development--compiling-from-source).
-
-Precompiled release binaries for Windows, MacOS and Linux are available in the [releases section](https://github.com/feschber/lan-mouse/releases).
-For Windows, the depenedencies are included in the .zip file, for other operating systems see [Installing Dependencies](#installing-dependencies-for-development--compiling-from-source).
-
-Alternatively, the `lan-mouse` binary can be compiled from source (see below).
-
-### Installing desktop file, app icon and firewall rules (optional)
-```sh
-# install lan-mouse (replace path/to/ with the correct path)
+# 安装 lan-mouse（把 path/to/ 换成实际路径）
 sudo cp path/to/lan-mouse /usr/local/bin/
 
-# install app icon
-sudo mkdir -p /usr/local/share/icons/hicolor/scalable/apps
-sudo cp lan-mouse-gtk/resources/de.feschber.LanMouse.svg /usr/local/share/icons/hicolor/scalable/apps
+# 安装应用图标
+sudo mkdir -p /usr/local/share/icons/hicolor/256x256/apps
+sudo cp lan-mouse-gtk/resources/icons/256x256/apps/io.github.lucgray.Mouskip.png /usr/local/share/icons/hicolor/256x256/apps/
 
-# update icon cache
+# 更新图标缓存
 gtk-update-icon-cache /usr/local/share/icons/hicolor/
 
-# install desktop entry
+# 安装 desktop entry
 sudo mkdir -p /usr/local/share/applications
-sudo cp de.feschber.LanMouse.desktop /usr/local/share/applications
+sudo cp io.github.lucgray.Mouskip.desktop /usr/local/share/applications
 
-# when using firewalld: install firewall rule
+# 使用 firewalld 时：安装防火墙服务定义
 sudo cp firewall/lan-mouse.xml /etc/firewalld/services
-# -> enable the service in firewalld settings
+# 然后在 firewalld 设置里启用该服务
 ```
 
-Instead of downloading from the releases, the `lan-mouse` binary
-can be easily compiled via cargo or nix:
+### 手动编译和安装
 
-### Compiling and installing manually:
 ```sh
-# compile in release mode
 cargo build --release
-
-# install lan-mouse
 sudo cp target/release/lan-mouse /usr/local/bin/
 ```
 
-### Compiling and installing via cargo:
-```sh
-# will end up in ~/.cargo/bin
-cargo install lan-mouse
-```
+编译时会根据当前 Rust 工具链自动裁剪不支持的平台。也可以通过
+[cargo features](https://doc.rust-lang.org/cargo/reference/features.html)
+手动启用或禁用后端和前端；可用 feature 见 [Cargo.toml](./Cargo.toml)。
 
-### Compiling and installing via nix:
-```sh
-# you can find the executable in result/bin/lan-mouse
-nix-build
-```
-### Conditional compilation
-Support for other platforms is omitted automatically based on the active
-rust toolchain.
-
-Additionally, available backends and frontends can be configured manually via
-[cargo features](https://doc.rust-lang.org/cargo/reference/features.html).
-
-E.g. if only support for sway is needed, the following command produces
-an executable with support for only the `layer-shell` capture backend
-and `wlroots` emulation backend:
-```sh
-cargo build --no-default-features --features layer_shell_capture,wlroots_emulation
-```
-For a detailed list of available features, checkout the [Cargo.toml](./Cargo.toml)
-</details>
-
-
-
-## Development
+## 开发
 
 ### Git pre-commit hook
 
-This repository includes a local git hooks directory `.githooks/` with a `pre-commit` script that enforces formatting, lints, and tests before allowing a commit.  It is optional to enable it, but it will prevent you from committing code with failing unit tests or that needs clippy/fmt fixes. To enable the hook locally:
+仓库提供本地 hooks 目录 `.githooks/`，其中的 `pre-commit` 会在提交前运行
+格式化、clippy 和测试。它是可选的，但能避免提交格式错误、lint 失败或
+测试失败的代码。
 
-1. Make the hook executable:
+1. 确认 hook 可执行：
 
 ```sh
 chmod +x .githooks/pre-commit
 ```
 
-2. Point git to the hooks directory (one-time per clone):
+2. 每个 clone 执行一次，让 git 使用该 hooks 目录：
 
 ```sh
 git config core.hooksPath .githooks
 ```
 
-The `pre-commit` script runs `cargo fmt --all` (and fails if files were modified), `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `cargo test --workspace --all-features`.
+`pre-commit` 会运行 `cargo fmt --all`（若文件被格式化修改则失败）、
+`cargo clippy --workspace --all-targets --all-features -- -D warnings` 和
+`cargo test --workspace --all-features`。
 
-### Dependencies & Compiling from Source
+### 依赖和源码编译
+
 <details>
-    <summary>MacOS</summary>
+    <summary>macOS</summary>
 
 ```sh
-# Install dependencies
+# 安装依赖
 brew install libadwaita pkg-config imagemagick
 cargo install cargo-bundle
-# Create the macOS icon file
+# 生成 macOS 图标文件
 scripts/makeicns.sh
-# Create the .app bundle
+# 创建 .app bundle
 cargo bundle
-# Copy all dynamic libraries into the bundle, and update the bundle to find them there
+# 拷贝动态库进 bundle，并修正 bundle 内引用
 scripts/copy-macos-dylib.sh
 ```
 </details>
 
 <details>
-    <summary>Ubuntu and derivatives</summary>
+    <summary>Ubuntu 及衍生发行版</summary>
 
 ```sh
-sudo apt install libadwaita-1-dev libgtk-4-dev libx11-dev libxtst-dev
+sudo apt install pkg-config imagemagick libadwaita-1-dev libgtk-4-dev libx11-dev libxtst-dev
 ```
 </details>
 
 <details>
-    <summary>Arch and derivatives</summary>
+    <summary>Arch 及衍生发行版</summary>
 
 ```sh
-sudo pacman -S libadwaita gtk libx11 libxtst
+sudo pacman -S libadwaita gtk libx11 libxtst imagemagick
 ```
 </details>
 
 <details>
-    <summary>Fedora and derivatives</summary>
+    <summary>Fedora 及衍生发行版</summary>
 
 ```sh
-sudo dnf install libadwaita-devel libXtst-devel libX11-devel
+sudo dnf install libadwaita-devel libXtst-devel libX11-devel ImageMagick
 ```
 </details>
+
 <details>
     <summary>Nix</summary>
 
@@ -305,8 +224,9 @@ sudo dnf install libadwaita-devel libXtst-devel libX11-devel
 nix-shell .
 ```
 </details>
+
 <details>
-    <summary>Nix (flake)</summary>
+    <summary>Nix flake</summary>
 
 ```sh
 nix develop
@@ -316,249 +236,227 @@ nix develop
 <details>
     <summary>Windows</summary>
 
-- First install [Rust](https://www.rust-lang.org/tools/install).
+- 先安装 [Rust](https://www.rust-lang.org/tools/install)。
+- 然后按 [gtk-rs.org](https://gtk-rs.org/gtk4-rs/stable/latest/book/installation_windows.html)
+  的说明安装 GTK。
 
-- Then follow the instructions at [gtk-rs.org](https://gtk-rs.org/gtk4-rs/stable/latest/book/installation_windows.html)
+简要流程：
 
-*TLDR:*
+在**管理员 PowerShell** 中：
 
-Build gtk from source
-
-- The following commands should be run in an **admin power shell** instance:
-```sh
-# install chocolatey
+```powershell
+# 安装 Chocolatey
 Set-ExecutionPolicy Bypass -Scope Process -Force; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
 
-# install gvsbuild dependencies
+# 安装 gvsbuild 依赖
 choco install python git msys2 visualstudio2022-workload-vctools
 ```
 
-- The following commands should be run in a **regular power shell** instance:
+在**普通 PowerShell** 中：
 
-```sh
-# install gvsbuild with python
+```powershell
 python -m pip install --user pipx
 python -m pipx ensurepath
 ```
 
-- Relaunch your powershell instance so the changes in the environment are reflected.
-```sh
+重新打开 PowerShell 后：
+
+```powershell
 pipx install gvsbuild
 
-# build gtk + libadwaita
+# 编译 GTK 和 libadwaita
 gvsbuild build gtk4 libadwaita librsvg adwaita-icon-theme
 ```
 
-- **Make sure to add the directory** `C:\gtk-build\gtk\x64\release\bin`
-[**to the `PATH` environment variable**]((https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-2010/ee537574(v=office.14))). Otherwise the project will fail to build.
-
-To avoid building GTK from source, it is possible to disable
-the gtk frontend (see conditional compilation).
+**必须把** `C:\gtk-build\gtk\x64\release\bin` **加入 `PATH`**，否则项目无法编译。
+如果不想编译 GTK，也可以禁用 GTK 前端（见上方 Cargo features 说明）。
 </details>
 
-## Usage
-<details>
-    <summary>Gtk Frontend</summary>
+## 使用
 
-By default the gtk frontend will open when running `lan-mouse`.
+<details open>
+    <summary>GTK 图形界面</summary>
 
-To connect a device you want to control, simply click the `Add` button and enter the hostname
-of the device.
+默认直接运行 `lan-mouse` 会打开 GTK 图形界面。
 
-On the *remote* device, authorize your *local* device for incoming traffic using the `Authorize` button
-under the "Incoming Connections" section.
-The fingerprint for authorization can be found under the general section of your *local* device.
-It is of the form "aa:bb:cc:..."
+要连接一台需要控制的设备，点击 `添加` 按钮并输入设备主机名。随后在
+*远端* 设备的“传入连接”区域点击 `授权`，允许你的*本机*连接。本机指纹
+显示在“常规”区域，格式类似 `aa:bb:cc:...`。
 
-Authorized devices can be persisted using the configuration file (see [Configuration](#configuration)).
+已授权设备可以写入配置文件持久保存（见[配置](#配置)）。
 
-If the device still can not be entered, make sure you have UDP port `4242` (or the one selected) opened up in your firewall.
+如果仍然无法进入设备，请确认防火墙放行了 UDP `4242`（或你配置的端口）。
 
-#### Tray icon (Linux & macOS)
+#### Linux 和 macOS 托盘
 
-On macOS and on Linux desktops with a system tray, Lan Mouse runs as a tray icon application:
-Closing the window only hides it and Lan Mouse keeps running in the tray,
-where the icon offers a menu to re-open the window or quit the app entirely.
-Launching `lan-mouse` while it is already running re-presents the window of the running instance.
-Set `LAN_MOUSE_HIDDEN=1` in the environment to start quietly into the tray without opening the window.
+在 macOS 以及支持系统托盘的 Linux 桌面上，Mouskip 可以作为托盘应用运行：
+关闭窗口只会隐藏窗口，程序继续在托盘中运行；托盘菜单可以重新打开窗口
+或完全退出。重复启动 `lan-mouse` 会重新显示已有实例的窗口。设置环境变量
+`LAN_MOUSE_HIDDEN=1` 可以静默启动到托盘，不打开窗口。
 
-On Linux the tray icon uses the StatusNotifierItem specification, which is supported
-out of the box on most desktops (KDE Plasma, XFCE, waybar, ...).
-GNOME requires the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
-If no tray is available, Lan Mouse falls back to the previous behavior: closing the window quits the app.
+Linux 托盘使用 StatusNotifierItem 规范，KDE Plasma、XFCE、waybar 等多数
+桌面或面板原生支持。GNOME 需要安装
+[AppIndicator 扩展](https://extensions.gnome.org/extension/615/appindicator-support/)。
+如果没有可用托盘，Mouskip 会回退到旧行为：关闭窗口即退出。
 
-When the GUI connects to an already running daemon (e.g. the [systemd service](#systemd-service)),
-it acts as a plain client window instead: no tray icon is created and closing the window
-only quits the GUI, leaving the daemon running.
+当 GUI 连接到已经运行的 daemon（例如 [systemd 服务](#systemd-服务)）时，
+它只是普通客户端窗口：不会创建托盘图标，关闭窗口只退出 GUI，daemon
+会继续运行。
 
-#### Tray icon (Windows)
+#### Windows 托盘
 
-On Windows, Lan Mouse runs as a notification-area application:
-Closing the window only hides it and Lan Mouse keeps running in the tray,
-where the icon offers a menu to re-open the window or quit the app entirely.
-Launching `lan-mouse` again opens a separate window.
-Set `LAN_MOUSE_HIDDEN=1` in the environment to start quietly into the tray without opening the window.
+在 Windows 上，Mouskip 运行在通知区域：关闭窗口只会隐藏窗口，程序继续
+在托盘中运行；托盘菜单可以重新打开窗口或退出。再次启动 `lan-mouse`
+会打开独立窗口。设置 `LAN_MOUSE_HIDDEN=1` 可以静默启动到托盘。
 </details>
 
 <details>
-    <summary>Command Line Interface</summary>
+    <summary>命令行界面</summary>
 
-The cli interface can be accessed by passing `cli` as a commandline argument.
-Use
+传入 `cli` 子命令即可使用命令行界面：
+
 ```sh
 lan-mouse cli help
 ```
- to list the available commands and
+
+查看某个命令的详细用法：
+
 ```sh
 lan-mouse cli <cmd> help
 ```
-for information on how to use a specific command.
-
 </details>
 
 <details>
-    <summary>Daemon Mode</summary>
+    <summary>Daemon 模式</summary>
 
-Lan Mouse can be launched in daemon mode to keep it running in the background (e.g. for use in a systemd-service).
-
-To do so, use the `daemon` subcommand:
+使用 `daemon` 子命令可以让 Mouskip 在后台运行（例如配合 systemd 服务）：
 
 ```sh
 lan-mouse daemon
 ```
 </details>
 
-## Systemd Service
+## systemd 服务
 
-In order to start lan-mouse with a graphical session automatically,
-the [systemd-service](service/lan-mouse.service) can be used:
-
-Copy the file to `~/.config/systemd/user/` and enable the service:
+如果希望随图形会话自动启动，可以使用仓库里的
+[systemd service](service/lan-mouse.service)：
 
 ```sh
 cp service/lan-mouse.service ~/.config/systemd/user
 systemctl --user daemon-reload
 systemctl --user enable --now lan-mouse.service
 ```
+
 > [!Important]
-> Make sure to point `ExecStart=/usr/bin/lan-mouse daemon` to the actual `lan-mouse` binary (in case it is not under `/usr/bin`, e.g. when installed manually.
+> 请确认 `ExecStart=/usr/bin/lan-mouse daemon` 指向实际的 `lan-mouse`
+> 二进制；如果是手动安装，路径可能不是 `/usr/bin`。
 
-## launchd Agent (macOS)
+## launchd Agent（macOS）
 
-On macOS, lan-mouse must run inside a graphical **user** session — the
-CGEvent taps it uses for capture and emulation do not exist in the
-system context. This means a Launch**Daemon** (`/Library/LaunchDaemons`)
-cannot work; use a Launch**Agent** (`~/Library/LaunchAgents`) instead:
+在 macOS 上，lan-mouse 必须运行在图形化的**用户**会话中，因为它用于
+捕获和模拟输入的 CGEvent tap 在系统上下文中不存在。Launch**Daemon**
+（`/Library/LaunchDaemons`）无法工作，必须使用 Launch**Agent**
+（`~/Library/LaunchAgents`）：
 
 ```sh
-cp service/de.feschber.LanMouse.plist ~/Library/LaunchAgents
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/de.feschber.LanMouse.plist
+cp service/io.github.lucgray.Mouskip.plist ~/Library/LaunchAgents
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.lucgray.Mouskip.plist
 ```
 
 > [!Important]
-> Point `ProgramArguments` at the actual `lan-mouse` binary. The launchd
-> job itself must also be granted Accessibility and Input Monitoring
-> permissions (System Settings → Privacy & Security), since TCC tracks
-> the responsible process.
+> 请让 `ProgramArguments` 指向实际的 `lan-mouse` 二进制。launchd 任务
+> 本身也必须在“系统设置 → 隐私与安全性”中获得“辅助功能”和“输入监控”
+> 权限，因为 TCC 跟踪的是负责进程。
 
+## 配置
 
-## Configuration
-To automatically load clients on startup, the file `$XDG_CONFIG_HOME/lan-mouse/config.toml` is parsed.
-`$XDG_CONFIG_HOME` defaults to `~/.config/`.
+启动时会读取 `$XDG_CONFIG_HOME/lan-mouse/config.toml` 来自动加载客户端。
+`$XDG_CONFIG_HOME` 默认是 `~/.config/`。
 
-To create this file you can copy the following example config:
+可以从下面的示例开始：
 
-### Example config
-> [!TIP]
-> key symbols in the release bind are named according
-> to their names in [input-event/src/scancode.rs#L172](input-event/src/scancode.rs#L176).
-> This is bound to change
+### 示例配置
 
 > [!TIP]
-> Press the jail bind (*ScrollLock* by default) to toggle the "mouse jail".
-> While enabled, your mouse stays confined on your host and cannot cross a
-> screen edge onto a connected peer — press the bind again to disable.
+> release bind 中的按键名来自
+> [input-event/src/scancode.rs](input-event/src/scancode.rs#L176)。
+> 这些命名未来可能调整。
+
+> [!TIP]
+> 默认按 ScrollLock 可以切换“mouse jail”。启用后，鼠标被限制在本机，
+> 无法越过屏幕边缘进入对端；再按一次解除。
 
 ```toml
-# example configuration
+# 示例配置
 
-# configure release bind
+# 返回本机控制权的组合键
 release_bind = [ "KeyA", "KeyS", "KeyD", "KeyF" ]
 
-# configure jail bind
+# mouse jail 切换键
 jail_bind = [ "KeyScrollLock" ]
 
-# optional port (defaults to 4242)
+# 可选端口（默认 4242）
 port = 4242
 
-# optional UI language for the GTK frontend, e.g. "zh_CN" or "en".
-# Unset = follow the system locale. Applies on the next frontend start.
+# 可选 GTK 界面语言，例如 "zh_CN" 或 "en"。
+# 不设置则跟随系统语言；下次启动前端时生效。
 language = "zh_CN"
 
-# optional key-repeat timing for the *receiving* side, in milliseconds. Only the
-# macOS and Windows emulation backends use these (other platforms let the OS
-# generate key repeat): `key_repeat_delay` is how long a key must be held before
-# it starts repeating, `key_repeat_interval` is the time between repeats.
-# Defaults: 500 and 32.
+# 接收端可选的按键重复时序，单位毫秒。只有 macOS 和 Windows
+# 输入模拟后端使用（其他平台交给 OS 生成 repeat）：
+# key_repeat_delay 是按住多久后开始重复，key_repeat_interval 是重复间隔。
+# 默认值分别是 500 和 32。
 key_repeat_delay = 500
 key_repeat_interval = 32
 
-# optional key binds that enter the client(s) at a position without
-# the pointer having to cross that screen edge (see "Entering a client
-# with a key bind" below)
+# 可选 enter binds：不用把指针移动到屏幕边缘，也可以按组合键
+# 进入对应位置的客户端（见下文“用组合键进入客户端”）
 [enter_binds]
 right = [ "KeyLeftCtrl", "KeyLeftAlt", "KeyRight" ]
 
-
-# optional transformations applied to input received from other devices
+# 对从其他设备收到的输入做后处理
 [input_post_processing]
-# scale relative pointer motion (defaults to 1.0)
+# 缩放相对指针移动，默认 1.0
 mouse_sensitivity = 1.0
-# invert continuous and discrete scrolling (defaults to false)
+# 反转连续和离散滚动，默认 false
 invert_scroll = false
 
-# list of authorized tls certificate fingerprints that
-# are accepted for incoming traffic
+# 允许连入的 TLS 证书指纹
 [authorized_fingerprints]
 "bc:05:ab:7a:a4:de:88:8c:2f:92:ac:bc:b8:49:b8:24:0d:44:b3:e6:a4:ef:d7:0b:6c:69:6d:77:53:0b:14:80" = "iridium"
 
-# define a client on the right side with host name "iridium"
+# 定义右侧客户端，主机名 iridium
 [[clients]]
-# position (left | right | top | bottom)
+# 位置：left | right | top | bottom
 position = "right"
-# hostname
 hostname = "iridium"
-# activate this client immediately when lan-mouse is started
+# Mouskip 启动后立即激活该客户端
 activate_on_startup = true
-# optional list of (known) ip addresses
+# 可选已知 IP 地址
 ips = ["192.168.178.156"]
 
-# define a client on the left side with IP address 192.168.178.189
+# 定义左侧客户端，IP 192.168.178.189
 [[clients]]
 position = "left"
-# The hostname is optional: When no hostname is specified,
-# at least one ip address needs to be specified.
+# hostname 可选；不写 hostname 时至少需要一个 IP
 hostname = "thorium"
-# ips for ethernet and wifi
 ips = ["192.168.178.189", "192.168.178.172"]
-# optional port
+# 可选端口
 port = 4242
 ```
 
-Where `left` can be either `left`, `right`, `top` or `bottom`.
-Input post-processing is configured on the receiving device and applies only to
-events emulated there. Both options can also be changed at runtime:
+位置可写 `left`、`right`、`top` 或 `bottom`。输入后处理配置在接收端生效，
+只作用于该设备模拟出来的事件。这两项也可以运行时修改：
 
 ```sh
 lan-mouse cli set-mouse-sensitivity 1.5
 lan-mouse cli invert-scrolling true
 ```
 
-### Entering a client with a key bind
+### 用组合键进入客户端
 
-An `[enter_binds]` entry makes a position reachable by holding a
-combination of keys, so the pointer no longer has to be moved into the
-corresponding screen edge:
+`[enter_binds]` 条目可以让某个位置通过组合键触达，不必把指针移动到
+对应屏幕边缘：
 
 ```toml
 [enter_binds]
@@ -566,52 +464,44 @@ right = [ "KeyLeftCtrl", "KeyLeftAlt", "KeyRight" ]
 top = [ "KeyLeftCtrl", "KeyLeftAlt", "KeyUp" ]
 ```
 
-Binds are keyed by position rather than by client because entering is
-position-based: crossing an edge enters *every* client at that edge,
-and a bind is deliberately no different.
+bind 按位置而不是按客户端配置，因为进入动作本身基于位置：
+越过某个边缘会进入该边缘上的*所有*客户端，bind 也一样。
 
-The bind takes effect on the machine that *sends* input and behaves
-exactly like the matching edge crossing: capture begins, the pointer is
-warped to that edge and the usual `release_bind` returns control to the
-local machine. Consequently a bind only fires while capture is
-inactive, and only for a position that currently has an active client.
+bind 在*发送输入*的机器上生效，行为与越过对应边缘完全一致：开始捕获、
+指针跳转到该边缘，之后仍用 `release_bind` 返回本机。因此它只会在捕获
+未激活时触发，并且要求该位置当前有 active client。
 
-The key combination itself is consumed locally and is not forwarded, so
-the remote machine starts with no keys held — mirroring `release_bind`,
-which releases everything before handing control back. Keep holding the
-bind's modifiers after switching and the remote will not see them as
-held; release and press them again for that.
+组合键本身会在本机消费，不会转发，所以远端开始时没有按键处于按下状态。
+这与 `release_bind` 的行为一致。如果切换后继续按住 bind 的修饰键，远端
+不会知道它们仍处于按下状态；需要松开后再按一次。
 
 > [!NOTE]
-> Supported on the macOS and Windows capture backends. The Linux
-> backends observe no input while capture is inactive, so binds are
-> ignored there (see [#260](https://github.com/feschber/lan-mouse/issues/260)).
+> 目前 macOS 和 Windows 捕获后端支持。Linux 后端在捕获未激活时看不到
+> 输入，因此这些 bind 会被忽略（见上游
+> [#260](https://github.com/feschber/lan-mouse/issues/260)）。
 
-Crossing an edge carries the cursor's position along that edge over to the
-peer — leaving near the top of the right edge enters the peer near the top
-of its left edge, scaled to the peer's own display size if the two differ.
-This also applies when handing control back without a matching `[[clients]]`
-entry on the other side (moving the cursor further past the edge it just
-entered at): the side you're leaving reports the spot it saw you reach, so
-the cursor reappears there instead of back at the original entry point.
+跨越边缘时，光标在边缘上的相对位置也会传递给对端。例如从右边缘靠近顶部
+的位置离开，会出现在对端左边缘靠近顶部的位置；如果两边屏幕尺寸不同会
+按比例缩放。返回控制权时也一样，即使对端没有对应的 `[[clients]]` 配置：
+离开的一侧会报告它看到的到达位置，所以光标会出现在那里，而不是回到
+最初进入点。
 
-Support so far:
+当前支持情况：
 
-| | reports its own crossings (sending) | applies an incoming position (receiving) |
+| 平台 | 发送时报告本机跨越位置 | 接收时应用对端位置 |
 |---|---|---|
-| macOS | yes | yes |
-| Windows | yes | not yet — falls back to the edge's midpoint |
-| X11 / Wayland | not yet — falls back to the edge's midpoint | not yet — falls back to the edge's midpoint |
+| macOS | 支持 | 支持 |
+| Windows | 支持 | 暂不支持；回退到边缘中点 |
+| X11 / Wayland | 暂不支持；回退到边缘中点 | 暂不支持；回退到边缘中点 |
 
-Falling back just means that side behaves as before this existed; nothing
-breaks, the position simply isn't preserved on that leg of the crossing.
+回退只是保持旧行为，不会破坏连接，只是那一段跨越不保留位置。
 
-### Remapping keys for other operating systems
+### 为其他操作系统重映射按键
 
-`[input_pre_processing]` rewrites events on their way to other devices.
-`remap_keys` swaps individual keys, which is mostly useful for reconciling
-modifier layouts — sending Command from a Mac as Control, and Control as
-Super, so that Cmd+C keeps copying on a Windows or Linux peer:
+`[input_pre_processing]` 会在输入发往其他设备前重写事件。`remap_keys`
+逐键替换，适合协调不同系统的修饰键布局。例如把 Mac 的 Command 作为
+Control 发送、把 Control 作为 Super 发送，让 Cmd+C 在 Windows 或 Linux
+对端仍然复制：
 
 ```toml
 [input_pre_processing.remap_keys]
@@ -619,16 +509,14 @@ KeyLeftMeta = "KeyLeftCtrl"
 KeyLeftCtrl = "KeyLeftMeta"
 ```
 
-Remapping happens on the *sending* side, so the local machine is unaffected:
-`release_bind` and the host's own shortcuts keep seeing the physical keys.
+重映射发生在*发送端*，本机不受影响：`release_bind` 和本机快捷键仍然
+看到物理按键。
 
-`remap_keys` is a plain per-key substitution — it can't tell "Command alone"
-from "Command as part of a chord", so it always sends a given key as the
-same thing. `remap_chords` covers that case: a modifier is sent as
-something *else* specifically when a given trigger key is pressed while
-it's held, without changing what it sends as the rest of the time. The
-motivating case is `Cmd+Tab` reaching a Windows peer as `Alt+Tab` (its app
-switcher) instead of `Ctrl+Tab`, while `Cmd+C` still becomes `Ctrl+C`:
+`remap_keys` 是无条件的逐键替换，无法区分“单独按 Command”和
+“Command 是组合键的一部分”。`remap_chords` 用于后一种情况：只有按住
+修饰键并按某个 trigger 键时，才把修饰键作为另一种键发送；其他时候不变。
+典型场景是让 Cmd+Tab 到达 Windows 对端时成为 Alt+Tab（应用切换器），
+而 Cmd+C 仍然是 Ctrl+C：
 
 ```toml
 [[input_pre_processing.remap_chords]]
@@ -637,19 +525,16 @@ trigger = "KeyTab"
 to = "KeyLeftAlt"
 ```
 
-Holding the modifier and pressing anything *other* than `trigger` — another
-regular key, a click, a scroll — falls back to `remap_keys` as usual.
-Pressing another modifier first (e.g. Shift, for `Cmd+Shift+Tab` to cycle
-backwards) doesn't cancel the chord; only plain cursor motion is ignored
-entirely, so an incidental mouse twitch while holding the modifier can't
-break it either.
+按住 modifier 后按下的如果不是 `trigger`——普通按键、点击或滚动——
+仍然回退到 `remap_keys`。先按另一个修饰键（例如 Shift，用
+Cmd+Shift+Tab 反向切换）不会取消 chord；纯指针移动则完全忽略，因此
+按住修饰键时不小心抖动鼠标也不会破坏 chord。
 
-### Inverting scroll direction for other operating systems
+### 为其他操作系统反转滚动方向
 
-`invert_scroll_vertical` and `invert_scroll_horizontal` flip the direction of
-scroll events on their way to other devices. This is mostly useful when
-macOS' "natural scrolling" reaches a Windows or Linux peer that scrolls the
-traditional way, making the wheel feel backwards on the remote machine:
+`invert_scroll_vertical` 和 `invert_scroll_horizontal` 会在滚动事件发往
+其他设备前反转方向。主要用于 macOS 的“自然滚动”到达使用传统滚动方向的
+Windows 或 Linux 对端时，避免远端滚轮方向感觉相反：
 
 ```toml
 [input_pre_processing]
@@ -657,128 +542,117 @@ invert_scroll_vertical = true
 invert_scroll_horizontal = false
 ```
 
-Like `remap_keys`, this happens on the *sending* side only, so scrolling on
-the local machine itself is unaffected.
+和 `remap_keys` 一样，这只在*发送端*生效，本机滚动不受影响。
 
-### GTK preferences & i18n
+### GTK 偏好设置和国际化
 
-The GTK frontend's Preferences window (hamburger menu → Preferences)
-covers the day-to-day settings: UI language, notifications,
-clipboard sharing, download folder, scroll inversion, mouse
-sensitivity, key-repeat timing, and the listen port. Changes are
-applied live where the backends support it and persisted to
-`config.toml`.
+GTK 前端的“偏好设置”窗口（菜单 → 偏好设置）覆盖日常设置：界面语言、
+通知、剪贴板共享、下载目录、滚动反转、鼠标灵敏度、按键重复时序
+和监听端口。支持的后端会立即应用变更，并持久化到 `config.toml`。
 
-Hints like "clipboard shared" default to an in-window banner; the
-Preferences → Notifications row (or `notification_mode` in
-`config.toml`) routes them to OS notifications instead — or to
-both. With no frontend attached at all (daemon-only, or a hidden
-tray window), the daemon falls back to desktop notifications on
-Linux and macOS so hints are never invisible:
+“剪贴板已共享”等提示默认显示为窗口内横幅；“偏好设置 → 通知”
+（或 `config.toml` 中的 `notification_mode`）可以把它们改为系统通知，
+或两者同时显示。完全没有前端连接时（仅 daemon 运行或托盘窗口隐藏时），
+daemon 在 Linux 和 macOS 上会回退到桌面通知，避免提示不可见：
 
 ```toml
-notification_mode = "system"  # "app" (default) | "system" | "both"
+notification_mode = "system"  # "app"（默认） | "system" | "both"
 ```
 
-Translations use gettext: catalogs live in `lan-mouse-gtk/po/` as
-`.po` files, are compiled to `.mo` at build time, and embedded in the
-binary — no installed locale files are needed. The UI language follows
-the system locale unless the top-level `language` key in `config.toml`
-(or the Preferences → Language row) overrides it; a frontend restart
-applies the change. Currently ships `zh_CN`; English is the source
-language.
+翻译使用 gettext：翻译文件位于 `lan-mouse-gtk/po/`，构建时编译成 `.mo`
+并嵌入二进制，不需要额外安装语言文件。界面语言默认跟随系统语言，
+也可以用 `config.toml` 顶层的 `language` 或“偏好设置 → 语言”覆盖；
+重启前端后生效。目前内置 `zh_CN`；英文是源语言。
 
-### Clipboard sharing
+### 剪贴板共享
 
-Text, images and files copied to the clipboard are shared with
-connected peers and set on the receiving machine automatically.
-Enabled by default; disable it in the GTK Preferences window or with:
+复制到剪贴板的文本、图片和文件会与已连接对端共享，并自动写入接收端
+剪贴板。默认启用；可以在 GTK 偏好设置中关闭，或配置：
 
 ```toml
 enable_clipboard = false
 ```
 
-Text and PNG-encoded images are shared as-is. Files copied in a file
-manager are transferred to the receiving machine's Downloads folder
-(with an automatic rename on name conflicts) and set on its clipboard.
+文本和 PNG 编码图片按原样共享。文件管理器中复制的文件会传输到接收端
+下载目录（重名时自动改名），再写入接收端剪贴板。
 
-Payloads that don't fit in a single datagram are sent as self-
-describing fragments (~1200 bytes each) and reassembled on the
-receiving side, up to 256MB. The GTK window shows a progress bar
-while a transfer is running. Old peers silently skip fragment and
-file datagrams they don't understand, so connections stay alive.
+单个 datagram 放不下的 payload 会拆成自描述分片（每片约 1200 字节），
+接收端重组，上限 256MB。传输运行时 GTK 窗口会显示进度条。旧版本对端
+会静默忽略不认识的分片和文件 datagram，因此连接不会断开。
 
-Transferred files land in `~/Downloads` (or the OS download dir) by
-default; folders and items that aren't regular files are skipped.
-The destination can be changed in the GTK Preferences window
-("Download folder") or with the top-level `download_dir` key in
-`config.toml`:
+传输的文件默认进入 `~/Downloads`（或系统下载目录）；目录和非普通文件
+会跳过。可以在 GTK 偏好设置的“下载目录”中修改，也可以设置
+`config.toml` 顶层 `download_dir`：
 
 ```toml
 download_dir = "/path/to/folder"
 ```
 
-The directory is created if it does not exist.
+目录不存在时会自动创建。
 
-## Roadmap
-- [x] Graphical frontend (gtk + libadwaita)
-- [x] respect xdg-config-home for config file location.
-- [x] IP Address switching
-- [x] Liveness tracking Automatically ungrab mouse when client unreachable
-- [x] Liveness tracking: Automatically release keys, when server offline
-- [x] MacOS KeyCode Translation
-- [x] Libei Input Capture
-- [x] MacOS Input Capture
-- [x] Windows Input Capture
-- [x] Encryption
-- [ ] X11 Input Capture
-- [ ] Latency measurement and visualization
-- [ ] Bandwidth usage measurement and visualization
-- [ ] Clipboard support
+## 路线图
 
+- [x] GTK + libadwaita 图形前端
+- [x] 遵循 xdg-config-home 的配置文件位置
+- [x] IP 地址切换
+- [x] 活性检测：客户端不可达时自动释放鼠标
+- [x] 活性检测：服务端离线时自动释放按键
+- [x] macOS KeyCode 转换
+- [x] libei 输入捕获
+- [x] macOS 输入捕获
+- [x] Windows 输入捕获
+- [x] 加密
+- [x] 剪贴板支持
+- [ ] X11 输入捕获
+- [ ] 延迟测量和可视化
+- [ ] 带宽占用测量和可视化
 
-## Detailed OS Support
+## 详细系统支持
 
-In order to use a device for sending events, an **input-capture** backend is required, while receiving events requires
-a supported **input-emulation** *and* **input-capture** backend.
+要用一台设备*发送*输入，需要可用的 **input-capture** 后端；要*接收*输入，
+则需要可用的 **input-emulation** 和 **input-capture** 后端。
 
-A suitable backend is chosen automatically based on the active desktop environment / compositor.
+程序会根据当前桌面环境或合成器自动选择合适的后端。下面列出 Mouskip
+各输入模拟和捕获后端在不同平台上的支持情况。
 
-The following sections detail the emulation and capture backends provided by lan-mouse and their support in desktop environments / operating systems.
+### 输入模拟支持
 
-### Input Emulation Support
+| 桌面 / 后端 | wlroots | libei | remote-desktop portal | windows | macos | x11 |
+|---|---|---|---|---|---|---|
+| Wayland（wlroots） | 支持 |  |  |  |  |  |
+| Wayland（KDE） |  | 支持 | 支持 |  |  |  |
+| Wayland（GNOME） |  | 支持 | 支持 |  |  |  |
+| Windows |  |  |  | 支持 |  |  |
+| macOS |  |  |  |  | 支持 |  |
+| X11 |  |  |  |  |  | 支持 |
 
-| Desktop / Backend         | wlroots                  | libei                    | remote-desktop portal    | windows                  |   macos                                | x11                |
-|---------------------------|--------------------------|--------------------------|--------------------------|--------------------------|----------------------------------------|--------------------|
-| Wayland (wlroots)         | :heavy_check_mark:       |                          |                          |                          |                                        |                    |
-| Wayland (KDE)             |                          | :heavy_check_mark:       | :heavy_check_mark:       |                          |                                        |                    |
-| Wayland (Gnome)           |                          | :heavy_check_mark:       | :heavy_check_mark:       |                          |                                        |                    |
-| Windows                   |                          |                          |                          | :heavy_check_mark:       |                                        |                    |
-| MacOS                     |                          |                          |                          |                          |   :heavy_check_mark:                   |                    |
-| X11                       |                          |                          |                          |                          |                                        | :heavy_check_mark: |
+- `wlroots`：使用 [wlr-virtual-pointer-unstable-v1](https://wayland.app/protocols/wlr-virtual-pointer-unstable-v1)
+  和 [virtual-keyboard-unstable-v1](https://wayland.app/protocols/virtual-keyboard-unstable-v1)
+  协议，多数 wlroots 合成器支持。
+- `libei`：使用 [libei](https://gitlab.freedesktop.org/libinput/libei)，
+  GNOME 45+ 和 KDE Plasma 6.1+ 支持。
+- `xdp`：使用 [freedesktop remote-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/#gdbus-org.freedesktop.portal.RemoteDesktop)，
+  GNOME 和 Plasma 支持。
+- `x11`：X11 会话后端。
+- `windows`：Windows 后端。
+- `macos`：macOS 后端。
 
-- `wlroots`: This backend makes use of the [wlr-virtual-pointer-unstable-v1](https://wayland.app/protocols/wlr-virtual-pointer-unstable-v1) and [virtual-keyboard-unstable-v1](https://wayland.app/protocols/virtual-keyboard-unstable-v1) protocols and is supported by most wlroots based compositors.
-- `libei`: This backend uses [libei](https://gitlab.freedesktop.org/libinput/libei) and is supported by GNOME >= 45 or KDE Plasma >= 6.1.
-- `xdp`: This backend uses the [freedesktop remote-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/#gdbus-org.freedesktop.portal.RemoteDesktop) and is supported on GNOME and Plasma.
-- `x11`: Backend for X11 sessions.
-- `windows`: Backend for Windows.
-- `macos`: Backend for MacOS.
+### 输入捕获支持
 
+| 桌面 / 后端 | layer-shell | libei | windows | macos | x11 |
+|---|---|---|---|---|---|
+| Wayland（wlroots） | 支持 |  |  |  |  |
+| Wayland（KDE） | 支持 | 支持 |  |  |  |
+| Wayland（GNOME） |  | 支持 |  |  |  |
+| Windows |  |  | 支持 |  |  |
+| macOS |  |  |  | 支持 |  |
+| X11 |  |  |  |  | 开发中 |
 
-
-### Input Capture Support
-
-| Desktop / Backend         | layer-shell              | libei                    | windows                  |   macos                                | x11 |
-|---------------------------|--------------------------|--------------------------|--------------------------|----------------------------------------|-----|
-| Wayland (wlroots)         | :heavy_check_mark:       |                          |                          |                                        |     |
-| Wayland (KDE)             | :heavy_check_mark:       | :heavy_check_mark:       |                          |                                        |     |
-| Wayland (Gnome)           |                          | :heavy_check_mark:       |                          |                                        |     |
-| Windows                   |                          |                          | :heavy_check_mark:       |                                        |     |
-| MacOS                     |                          |                          |                          |   :heavy_check_mark:                   |     |
-| X11                       |                          |                          |                          |                                        | WIP |
-
-- `layer-shell`: This backend creates a single pixel wide window on the edges of Displays to capture the cursor using the [layer-shell protocol](https://wayland.app/protocols/wlr-layer-shell-unstable-v1).
-- `libei`: This backend uses [libei](https://gitlab.freedesktop.org/libinput/libei) and is supported by GNOME >= 45 or KDE Plasma >= 6.1.
-- `windows`: Backend for input capture on Windows.
-- `macos`: Backend for input capture on MacOS.
-- `x11`: TODO (not yet supported)
+- `layer-shell`：在显示器边缘创建一像素宽窗口，通过
+  [layer-shell 协议](https://wayland.app/protocols/wlr-layer-shell-unstable-v1)
+  捕获光标。
+- `libei`：使用 [libei](https://gitlab.freedesktop.org/libinput/libei)，
+  GNOME 45+ 和 KDE Plasma 6.1+ 支持。
+- `windows`：Windows 输入捕获后端。
+- `macos`：macOS 输入捕获后端。
+- `x11`：尚未完成。

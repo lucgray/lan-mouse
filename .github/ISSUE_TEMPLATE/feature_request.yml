@@ -1,12 +1,12 @@
 name: Feature request
-description: Propose new functionality for Lan Mouse (fork)
+description: Propose new functionality for Mouskip
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
       label: Problem / use case
-      description: What are you trying to do that Lan Mouse can't do today?
+      description: What are you trying to do that Mouskip can't do today?
     validations:
       required: true
   - type: textarea

@@ -129,8 +129,8 @@ jobs:
         # heat harvesting fails when a cached GTK install lacks these directories
         New-Item -ItemType Directory -Force "C:\gtk-build\gtk\x64\release\share\icons" | Out-Null
         New-Item -ItemType Directory -Force "C:\gtk-build\gtk\x64\release\lib\gdk-pixbuf-2.0" | Out-Null
-        magick -background none -density 384 lan-mouse-gtk\resources\de.feschber.LanMouse.svg -trim -define icon:auto-resize wix\lan-mouse\icon.ico
-        Copy-Item wix\lan-mouse\icon.ico wix\bundle\icon.ico
+        Copy-Item build-aux\windows\mouskip.ico wix\lan-mouse\icon.ico
+        Copy-Item build-aux\windows\mouskip.ico wix\bundle\icon.ico
     - name: Build MSI and bootstrapper bundle
       run: |
         dotnet build wix\lan-mouse\LanMouse.wixproj
@@ -163,11 +163,11 @@ jobs:
     - name: Bundle
       run: |
         cargo bundle --release
-        scripts/copy-macos-dylib.sh "target/release/bundle/osx/Lan Mouse.app/Contents/MacOS/lan-mouse"
+        scripts/copy-macos-dylib.sh "target/release/bundle/osx/Mouskip.app/Contents/MacOS/lan-mouse"
     - name: Zip bundle
       run: |
         cd target/release/bundle/osx
-        zip -r "lan-mouse-macos-intel.zip" "Lan Mouse.app"
+        zip -r "lan-mouse-macos-intel.zip" "Mouskip.app"
     - name: Upload build artifact
       uses: actions/upload-artifact@v6
       with:
@@ -193,11 +193,11 @@ jobs:
     - name: Bundle
       run: |
         cargo bundle --release
-        scripts/copy-macos-dylib.sh "target/release/bundle/osx/Lan Mouse.app/Contents/MacOS/lan-mouse"
+        scripts/copy-macos-dylib.sh "target/release/bundle/osx/Mouskip.app/Contents/MacOS/lan-mouse"
     - name: Zip bundle
       run: |
         cd target/release/bundle/osx
-        zip -r "lan-mouse-macos-arm64.zip" "Lan Mouse.app"
+        zip -r "lan-mouse-macos-arm64.zip" "Mouskip.app"
     - name: Upload build artifact
       uses: actions/upload-artifact@v6
       with:

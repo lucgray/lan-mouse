@@ -187,7 +187,7 @@ impl Window {
             &surface,
             Some(output),
             Layer::Overlay,
-            "LAN Mouse Sharing".into(),
+            mouskip_brand::LAYER_SHELL_NAMESPACE.into(),
             qh,
             (),
         );

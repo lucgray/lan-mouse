@@ -21,14 +21,7 @@ use tray_icon::{
 };
 
 use crate::window::Window;
-
-const APP_ICON_RESOURCE: &str = "/de/feschber/LanMouse/icons/de.feschber.LanMouse.svg";
-
-/// Raster fallback: PNG decoding is built into gdk-pixbuf, while SVG
-/// needs the external librsvg loader module, which distributed builds
-/// may lack.
-const APP_ICON_RESOURCE_PNG: &str =
-    "/de/feschber/LanMouse/icons/128x128/apps/de.feschber.LanMouse.png";
+use mouskip_brand as brand;
 
 /// 32 px stays crisp at the common 100–200% DPI scales; Windows scales
 /// down to the actual small-icon metric as needed.
@@ -76,8 +69,8 @@ pub fn setup(app: &adw::Application, window: &Window) -> bool {
     };
 
     let menu = Menu::new();
-    let open_item = MenuItem::new("Open Lan Mouse", true, None);
-    let quit_item = MenuItem::new("Quit Lan Mouse", true, None);
+    let open_item = MenuItem::new(format!("Open {}", brand::APP_NAME), true, None);
+    let quit_item = MenuItem::new(format!("Quit {}", brand::APP_NAME), true, None);
     if let Err(e) = menu.append_items(&[
         &open_item as &dyn IsMenuItem,
         &PredefinedMenuItem::separator(),
@@ -118,7 +111,7 @@ pub fn setup(app: &adw::Application, window: &Window) -> bool {
     }));
 
     let tray_icon = match TrayIconBuilder::new()
-        .with_tooltip("Lan Mouse")
+        .with_tooltip(brand::APP_NAME)
         .with_icon(icon)
         .with_menu(Box::new(menu))
         // left click presents the window; the menu stays on right click
@@ -161,10 +154,9 @@ pub fn setup(app: &adw::Application, window: &Window) -> bool {
 }
 
 /// Render the bundled app icon into packed RGBA8 for
-/// [`Icon::from_rgba`]: the SVG for crispness where the loader is
-/// available, the pre-rendered PNG otherwise.
+/// [`Icon::from_rgba`], trying the pre-rendered PNG sizes in order.
 fn render_icon_rgba(size: i32) -> Option<Icon> {
-    [APP_ICON_RESOURCE, APP_ICON_RESOURCE_PNG]
+    [brand::APP_ICON_RESOURCE, brand::APP_ICON_RESOURCE_128]
         .iter()
         .find_map(|resource| render_resource_rgba(resource, size))
 }

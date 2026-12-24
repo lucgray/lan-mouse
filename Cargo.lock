@@ -1976,6 +1976,7 @@ dependencies = [
  "keycode",
  "libc",
  "log",
+ "mouskip-brand",
  "once_cell",
  "reis",
  "tempfile",
@@ -2006,6 +2007,7 @@ dependencies = [
  "input-event",
  "keycode",
  "log",
+ "mouskip-brand",
  "once_cell",
  "reis",
  "thiserror 2.0.18",
@@ -2188,6 +2190,7 @@ dependencies = [
  "local-channel",
  "log",
  "mac-notification-sys",
+ "mouskip-brand",
  "notify",
  "notify-rust",
  "rcgen",
@@ -2217,6 +2220,7 @@ dependencies = [
  "clap",
  "futures",
  "lan-mouse-ipc",
+ "mouskip-brand",
  "thiserror 2.0.18",
  "tokio",
 ]
@@ -2237,6 +2241,7 @@ dependencies = [
  "lan-mouse-ipc",
  "libadwaita",
  "log",
+ "mouskip-brand",
  "polib",
  "thiserror 2.0.18",
  "tray-icon",
@@ -2501,6 +2506,10 @@ dependencies = [
  "wasi",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "mouskip-brand"
+version = "0.1.0"
 
 [[package]]
 name = "moxcms"

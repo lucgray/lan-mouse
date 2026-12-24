@@ -156,7 +156,12 @@ impl ConfigToml {
 }
 
 #[derive(Parser, Debug)]
-#[command(author, version=build::CLAP_LONG_VERSION, about, long_about = None)]
+#[command(
+    author,
+    version=build::CLAP_LONG_VERSION,
+    about = mouskip_brand::APP_DESCRIPTION,
+    long_about = None
+)]
 struct Args {
     /// the listen port for lan-mouse
     #[arg(short, long)]
@@ -189,7 +194,7 @@ pub enum Command {
     TestEmulation(TestEmulationArgs),
     /// test input capture
     TestCapture(TestCaptureArgs),
-    /// Lan Mouse commandline interface
+    /// Mouskip commandline interface
     Cli(CliArgs),
     /// run in daemon mode
     Daemon,

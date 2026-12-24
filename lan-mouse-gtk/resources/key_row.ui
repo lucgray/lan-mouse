@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<interface domain="lan-mouse">
+<interface domain="mouskip">
 	<template class="KeyRow" parent="AdwActionRow">
 		<child type="prefix">
 			<object class="GtkButton" id="delete_button">

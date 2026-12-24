@@ -11,6 +11,7 @@ use gtk::{
 };
 
 use crate::i18n::gettext;
+use mouskip_brand as brand;
 
 use lan_mouse_ipc::{
     ClientConfig, ClientHandle, ClientState, DEFAULT_PORT, FrontendRequest, FrontendRequestWriter,
@@ -250,7 +251,7 @@ impl Window {
     }
 
     fn setup_icon(&self) {
-        self.set_icon_name(Some("de.feschber.LanMouse"));
+        self.set_icon_name(Some(brand::APP_ICON_NAME));
     }
 
     /// workaround for a bug in libadwaita that shows an ugly line beneath
@@ -483,7 +484,7 @@ impl Window {
         }
         if mode == "system" || mode == "both" {
             if let Some(app) = self.application() {
-                let notification = gio::Notification::new(&gettext("Lan Mouse"));
+                let notification = gio::Notification::new(&gettext(brand::APP_NAME));
                 notification.set_body(Some(msg));
                 app.send_notification(None, &notification);
             }

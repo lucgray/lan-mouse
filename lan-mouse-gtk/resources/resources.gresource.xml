@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/de/feschber/LanMouse">
+  <gresource prefix="/io/github/lucgray/Mouskip">
     <file compressed="true" preprocess="xml-stripblanks">window.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">authorization_window.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">fingerprint_window.ui</file>
@@ -9,27 +9,25 @@
     <file compressed="true" preprocess="xml-stripblanks">key_row.ui</file>
     <file compressed="true">style.css</file>
   </gresource>
-  <gresource prefix="/de/feschber/LanMouse/icons">
-    <file compressed="true" preprocess="xml-stripblanks">de.feschber.LanMouse.svg</file>
+  <gresource prefix="/io/github/lucgray/Mouskip/icons">
     <!--
-      Pre-rendered rasters of the app icon in hicolor layout, so that
-      the icon name "de.feschber.LanMouse" set on the window resolves
+      Pre-rendered rasters of the Mouskip icon in hicolor layout, so that
+      the icon name "io.github.lucgray.Mouskip" set on the window resolves
       through IconTheme::add_resource_path on platforms without a
       system-installed icon theme (Windows, AppImage). Deliberately
-      PNG: its decoder is built into gdk-pixbuf, while SVG needs the
-      external librsvg loader module, which distributed builds may
-      lack.
+      PNG: its decoder is built into gdk-pixbuf, so distributed builds
+      do not depend on the external librsvg loader module.
     -->
-    <file alias="16x16/apps/de.feschber.LanMouse.png">icons/16x16/apps/de.feschber.LanMouse.png</file>
-    <file alias="32x32/apps/de.feschber.LanMouse.png">icons/32x32/apps/de.feschber.LanMouse.png</file>
-    <file alias="48x48/apps/de.feschber.LanMouse.png">icons/48x48/apps/de.feschber.LanMouse.png</file>
-    <file alias="64x64/apps/de.feschber.LanMouse.png">icons/64x64/apps/de.feschber.LanMouse.png</file>
-    <file alias="128x128/apps/de.feschber.LanMouse.png">icons/128x128/apps/de.feschber.LanMouse.png</file>
-    <file alias="256x256/apps/de.feschber.LanMouse.png">icons/256x256/apps/de.feschber.LanMouse.png</file>
+    <file alias="16x16/apps/io.github.lucgray.Mouskip.png">icons/16x16/apps/io.github.lucgray.Mouskip.png</file>
+    <file alias="32x32/apps/io.github.lucgray.Mouskip.png">icons/32x32/apps/io.github.lucgray.Mouskip.png</file>
+    <file alias="48x48/apps/io.github.lucgray.Mouskip.png">icons/48x48/apps/io.github.lucgray.Mouskip.png</file>
+    <file alias="64x64/apps/io.github.lucgray.Mouskip.png">icons/64x64/apps/io.github.lucgray.Mouskip.png</file>
+    <file alias="128x128/apps/io.github.lucgray.Mouskip.png">icons/128x128/apps/io.github.lucgray.Mouskip.png</file>
+    <file alias="256x256/apps/io.github.lucgray.Mouskip.png">icons/256x256/apps/io.github.lucgray.Mouskip.png</file>
     <!--
       Bundled Adwaita symbolic icons so the GTK frontend has a complete icon set
       on platforms (notably macOS) where the Adwaita icon theme is not installed.
-      Registered via IconTheme::add_resource_path("/de/feschber/LanMouse/icons").
+      Registered via IconTheme::add_resource_path("/io/github/lucgray/Mouskip/icons").
     -->
     <file compressed="true" preprocess="xml-stripblanks" alias="scalable/actions/edit-copy-symbolic.svg">icons/scalable/actions/edit-copy-symbolic.svg</file>
     <file compressed="true" preprocess="xml-stripblanks" alias="scalable/actions/edit-delete-symbolic.svg">icons/scalable/actions/edit-delete-symbolic.svg</file>

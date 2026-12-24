@@ -1,2 +1,2 @@
-magick -background none -density 384 ..\lan-mouse-gtk\resources\de.feschber.LanMouse.svg -trim -define icon:auto-resize icon.ico
-dotnet build
+Copy-Item ..\..\build-aux\windows\mouskip.ico .\icon.ico -Force
+Copy-Item .\icon.ico ..\bundle\icon.ico -Force

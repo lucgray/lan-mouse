@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<interface domain="lan-mouse">
+<interface domain="mouskip">
   <requires lib="gtk" version="4.0"/>
   <requires lib="libadwaita" version="1.0"/>
   <object class="GtkAdjustment" id="sensitivity_adjustment">
@@ -52,7 +52,7 @@
             <child>
               <object class="AdwComboRow" id="language_row">
                 <property name="title" translatable="yes">Language</property>
-                <property name="subtitle" translatable="yes">Restart Lan Mouse to apply</property>
+                <property name="subtitle" translatable="yes">Restart Mouskip to apply</property>
                 <property name="model">language_model</property>
               </object>
             </child>
@@ -180,7 +180,7 @@
         <child>
           <object class="AdwPreferencesGroup">
             <property name="title" translatable="yes">Advanced</property>
-            <property name="description" translatable="yes">key remapping and enter/release binds are configured in config.toml — restart Lan Mouse to apply</property>
+            <property name="description" translatable="yes">key remapping and enter/release binds are configured in config.toml — restart Mouskip to apply</property>
           </object>
         </child>
         <child>
@@ -196,8 +196,8 @@
                 <property name="title" translatable="yes">Website</property>
                 <child type="suffix">
                   <object class="GtkLinkButton">
-                    <property name="uri">https://github.com/lucgray/lan-mouse</property>
-                    <property name="label">github.com/lucgray/lan-mouse</property>
+                    <property name="uri">https://github.com/lucgray/mouskip</property>
+                    <property name="label">github.com/lucgray/mouskip</property>
                     <property name="valign">center</property>
                   </object>
                 </child>
@@ -208,7 +208,7 @@
                 <property name="title" translatable="yes">Report an issue</property>
                 <child type="suffix">
                   <object class="GtkLinkButton">
-                    <property name="uri">https://github.com/lucgray/lan-mouse/issues</property>
+                    <property name="uri">https://github.com/lucgray/mouskip/issues</property>
                     <property name="label" translatable="yes">Issue tracker</property>
                     <property name="valign">center</property>
                   </object>
