@@ -151,8 +151,28 @@ async fn relay<T>(
     }
 }
 
-/// Sends only the offer on the existing authenticated input connection.
+/// Serial file jobs share the service port, not an accepted stream or its credentials.
+/// Rebinding for every job races Windows TCP teardown (WSAEADDRINUSE).
+#[derive(Default)]
+pub(crate) struct FileListeners {
+    v4: tokio::sync::OnceCell<TcpListener>,
+    v6: tokio::sync::OnceCell<TcpListener>,
+}
+
+/// One-shot transfer for the standalone stream probe.
 pub async fn send(
+    conn: Arc<dyn Conn + Send + Sync>,
+    peer: IpAddr,
+    files: Vec<ClipboardFile>,
+    port: u16,
+    progress: Option<&local_channel::mpsc::Sender<(u64, u64)>>,
+) -> io::Result<TransferResult> {
+    send_on(&FileListeners::default(), conn, peer, files, port, progress).await
+}
+
+/// Sends only the offer on the existing authenticated input connection.
+pub(crate) async fn send_on(
+    listeners: &FileListeners,
     conn: Arc<dyn Conn + Send + Sync>,
     peer: IpAddr,
     files: Vec<ClipboardFile>,
@@ -185,7 +205,12 @@ pub async fn send(
         },
         port,
     );
-    let listener = TcpListener::bind(bind).await?;
+    let slot = if peer.is_ipv4() {
+        &listeners.v4
+    } else {
+        &listeners.v6
+    };
+    let listener = slot.get_or_try_init(|| TcpListener::bind(bind)).await?;
     let offer = Offer {
         port: listener.local_addr()?.port(),
         token,
@@ -800,22 +825,35 @@ mod tests {
                 left.connect(right.local_addr().unwrap()).await.unwrap();
                 right.connect(left.local_addr().unwrap()).await.unwrap();
                 let mut port = 0;
+                let listeners = Arc::new(FileListeners::default());
                 let mut received_path = None;
                 for pass in 0..2 {
                     let conn: Arc<dyn Conn + Send + Sync> = left.clone();
                     let selection = files.clone();
+                    let sockets = listeners.clone();
                     let mut sending = tokio::task::spawn_local(async move {
-                        send(conn, "127.0.0.1".parse().unwrap(), selection, port, None).await
+                        send_on(
+                            &sockets,
+                            conn,
+                            "127.0.0.1".parse().unwrap(),
+                            selection,
+                            port,
+                            None,
+                        )
+                        .await
                     });
                     let mut buf = vec![0; lan_mouse_proto::MAX_CLIPBOARD_SIZE];
                     let n = tokio::select! {
                         received = right.recv(&mut buf) => received.unwrap(),
                         result = &mut sending => {
-                            result.unwrap().unwrap();
+                            result.unwrap().unwrap_or_else(|e| panic!("offer {pass} failed: {e}"));
                             panic!("sender finished before offer on pass {pass}");
                         }
                     };
                     let offer = Offer::decode(&buf[..n]).unwrap();
+                    if pass > 0 {
+                        assert_eq!(port, offer.port);
+                    }
                     port = offer.port;
                     let dir = target.path().to_path_buf();
                     let (entered, ready) = tokio::sync::oneshot::channel();

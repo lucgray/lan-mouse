@@ -9,6 +9,9 @@ sharing the pending selection with that peer. File contents use a separate TLS
 in addition to the existing UDP rule. Mouse and keyboard traffic stays on DTLS.
 Both peers must support file stream version 2. Legacy whole-buffer file messages
 are rejected; files never fall back to the text/image fragment transport.
+Sequential jobs reuse one TCP listener per address family, opened on demand
+and released when sharing stops or the input port changes. Each offer still
+uses a new connection and a fresh set of credentials.
 
 The authenticated DTLS connection carries `FileStreamOffer`, type 17, version 2:
 `[u8 type][u8 version][u16 TCP port][u64 total bytes][u32 file count]`

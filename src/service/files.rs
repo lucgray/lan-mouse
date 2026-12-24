@@ -80,6 +80,7 @@ impl Service {
         let sender = self.conn_sender.clone();
         let events = self.file_event_tx.clone();
         let port = self.port;
+        let listeners = self.file_listeners.clone();
         self.outgoing_file_task = Some(tokio::task::spawn_local(async move {
             if let Some(previous) = previous {
                 previous.abort();
@@ -105,8 +106,8 @@ impl Service {
                     }
                 };
                 let (progress, mut updates) = local_channel::mpsc::channel();
-                let transfer = crate::file_transfer::send(
-                    conn, addr.ip(), job.files, port, Some(&progress),
+                let transfer = crate::file_transfer::send_on(
+                    &listeners, conn, addr.ip(), job.files, port, Some(&progress),
                 );
                 tokio::pin!(transfer);
                 loop {
@@ -277,6 +278,7 @@ impl Service {
     }
 
     pub(super) fn cancel_all_files(&mut self) {
+        self.file_listeners = Default::default();
         if let Some(task) = self.outgoing_file_task.take() {
             task.abort();
         }

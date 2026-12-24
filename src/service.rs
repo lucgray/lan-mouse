@@ -97,6 +97,7 @@ pub struct Service {
     clipboard_enabled: bool,
     pending_files: Option<Vec<input_event::ClipboardFile>>,
     outgoing_file_task: Option<tokio::task::JoinHandle<()>>,
+    file_listeners: Arc<crate::file_transfer::FileListeners>,
     file_jobs: crate::file_jobs::FileJobs,
     file_activity: crate::file_activity::FileActivity,
     file_event_tx: local_channel::mpsc::Sender<FileEvent>,
@@ -301,6 +302,7 @@ impl Service {
             clipboard_enabled,
             pending_files: None,
             outgoing_file_task: None,
+            file_listeners: Arc::default(),
             file_jobs,
             file_activity,
             file_event_tx,
@@ -789,6 +791,9 @@ impl Service {
             }
             EmulationEvent::PortChanged(port) => match port {
                 Ok(port) => {
+                    if self.port != port {
+                        self.file_listeners = Arc::default();
+                    }
                     self.port = port;
                     if let Some(requested) = self.pending_port {
                         if requested == 0 || requested == port {
