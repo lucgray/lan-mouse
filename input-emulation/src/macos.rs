@@ -352,6 +352,12 @@ fn is_arrow_key(key: u16) -> bool {
     )
 }
 
+/// Mac virtual key codes for F1 through F20.
+const MAC_FUNCTION_KEYS: [u16; 20] = [
+    0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, // F1-F10
+    0x67, 0x6F, 0x69, 0x6B, 0x71, 0x6A, 0x40, 0x4F, 0x50, 0x5A, // F11-F20
+];
+
 fn new_key_event(
     event_source: CGEventSource,
     key: u16,
@@ -366,6 +372,8 @@ fn new_key_event(
     // arrow chords fall through to the focused app.
     if is_arrow_key(key) {
         flags |= CGEventFlags::CGEventFlagNumericPad | CGEventFlags::CGEventFlagSecondaryFn;
+    } else if MAC_FUNCTION_KEYS.contains(&key) {
+        flags |= CGEventFlags::CGEventFlagSecondaryFn;
     }
     event.set_flags(flags);
     event.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, LAN_MOUSE_EVENT_MARKER);
@@ -1088,6 +1096,16 @@ bitflags! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_function_keys_without_arrow_keys() {
+        for key in [0x7A, 0x6F, 0x69, 0x71, 0x5A] {
+            assert!(MAC_FUNCTION_KEYS.contains(&key));
+        }
+        for key in [0x00, 0x24, 0x35, 0x7B, 0x7E] {
+            assert!(!MAC_FUNCTION_KEYS.contains(&key));
+        }
+    }
 
     #[test]
     fn recognizes_only_linux_hangul_key() {
