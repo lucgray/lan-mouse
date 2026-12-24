@@ -34,6 +34,14 @@
           </object>
         </child>
         <child>
+          <object class="AdwActionRow" id="connection_row">
+            <property name="title" translatable="yes">Connecting to service</property>
+            <property name="subtitle" translatable="yes">Waiting for the service to become available</property>
+            <property name="icon-name">dialog-warning-symbolic</property>
+            <property name="use-markup">False</property>
+          </object>
+        </child>
+        <child>
           <object class="GtkRevealer" id="transfer_revealer">
             <property name="transition-type">slide-down</property>
             <property name="reveal-child">False</property>
@@ -73,7 +81,8 @@
                   <property name="maximum-size">600</property>
                   <property name="tightening-threshold">0</property>
                   <property name="child">
-                    <object class="GtkBox">
+                    <object class="GtkBox" id="service_controls">
+                    <property name="sensitive">False</property>
                     <property name="orientation">vertical</property>
                     <property name="spacing">12</property>
                     <child>

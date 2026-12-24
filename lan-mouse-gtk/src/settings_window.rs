@@ -51,6 +51,18 @@ impl SettingsWindow {
         this
     }
 
+    pub(crate) fn set_daemon_available(&self, available: bool) {
+        self.imp().clipboard_switch.set_sensitive(available);
+        self.imp().invert_scroll_switch.set_sensitive(available);
+        self.imp().sensitivity_spin.set_sensitive(available);
+        self.imp().download_dir_button.set_sensitive(available);
+        self.imp().language_row.set_sensitive(available);
+        self.imp().notification_row.set_sensitive(available);
+        self.imp().port_spin.set_sensitive(available);
+        self.imp().key_delay_spin.set_sensitive(available);
+        self.imp().key_interval_spin.set_sensitive(available);
+    }
+
     /// apply daemon-side settings to the widgets without triggering the
     /// change callbacks
     pub(crate) fn update_values(&self, values: &SettingsValues) {

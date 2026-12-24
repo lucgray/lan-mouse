@@ -373,3 +373,51 @@ msgstr "传输失败"
 
 msgid "Cancelled"
 msgstr "已取消"
+
+msgid "Connecting to service"
+msgstr "正在连接服务"
+
+msgid "Waiting for the service to become available"
+msgstr "正在等待服务就绪"
+
+msgid "Synchronizing service state"
+msgstr "正在同步服务状态"
+
+msgid "Waiting for current settings"
+msgstr "正在等待服务返回当前设置"
+
+msgid "Service disconnected — reconnecting"
+msgstr "服务已断开，正在重新连接"
+
+msgid "Service disconnected"
+msgstr "服务已断开"
+
+msgid "Service connection stopped"
+msgstr "服务连接已停止"
+
+msgid "IPC worker stopped. Relaunch the frontend to reconnect."
+msgstr "通信线程已停止。请重新打开应用以恢复连接。"
+
+msgid "Service disconnected. Please wait for reconnection."
+msgstr "服务已断开，请等待重新连接。"
+
+msgid "Service request queue is busy. Please try again."
+msgstr "服务请求队列已满，请稍后重试。"
+
+msgid "Service unavailable"
+msgstr "服务不可用"
+
+msgid "Service sync request timed out"
+msgstr "同步服务状态超时"
+
+msgid "Service request timed out"
+msgstr "服务请求超时"
+
+msgid "Service connection closed"
+msgstr "服务连接已关闭"
+
+msgid "connection timed out"
+msgstr "连接超时"
+
+msgid "Enter a SHA-256 fingerprint: 32 hexadecimal byte pairs separated by colons, or 64 hexadecimal digits"
+msgstr "请输入 SHA-256 指纹：用冒号分隔的 32 组双位十六进制数，或连续的 64 位十六进制数"

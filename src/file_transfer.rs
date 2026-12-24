@@ -804,11 +804,17 @@ mod tests {
                 for pass in 0..2 {
                     let conn: Arc<dyn Conn + Send + Sync> = left.clone();
                     let selection = files.clone();
-                    let sending = tokio::task::spawn_local(async move {
+                    let mut sending = tokio::task::spawn_local(async move {
                         send(conn, "127.0.0.1".parse().unwrap(), selection, port, None).await
                     });
                     let mut buf = vec![0; lan_mouse_proto::MAX_CLIPBOARD_SIZE];
-                    let n = right.recv(&mut buf).await.unwrap();
+                    let n = tokio::select! {
+                        received = right.recv(&mut buf) => received.unwrap(),
+                        result = &mut sending => {
+                            result.unwrap().unwrap();
+                            panic!("sender finished before offer on pass {pass}");
+                        }
+                    };
                     let offer = Offer::decode(&buf[..n]).unwrap();
                     port = offer.port;
                     let dir = target.path().to_path_buf();
@@ -828,7 +834,10 @@ mod tests {
                         )
                         .await
                     });
-                    ready.await.unwrap();
+                    if ready.await.is_err() {
+                        receiving.await.unwrap().unwrap();
+                        panic!("receiver finished before publication on pass {pass}");
+                    }
                     tokio::task::yield_now().await;
                     assert!(
                         !sending.is_finished(),
