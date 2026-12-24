@@ -1,4 +1,6 @@
 use super::*;
+use lan_mouse_proto::MAX_EVENT_SIZE;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::{Notify, Semaphore};
 
@@ -72,20 +74,12 @@ pub(crate) fn listener_with_conn(
     addr: SocketAddr,
     conn: ArcConn,
 ) -> (LanMouseListener, Sender<ListenEvent>) {
-    let (listen_tx, listen_rx) = channel();
-    let (request_port_change, _) = channel();
-    let (_, port_changed) = channel();
-    (
-        LanMouseListener {
-            listen_rx,
-            listen_tx: listen_tx.clone(),
-            listen_task: spawn_local(futures::future::pending()),
-            conns: Rc::new(AsyncMutex::new(vec![(addr, conn)])),
-            request_port_change,
-            port_changed,
-        },
-        listen_tx,
-    )
+    let listener = tests::control_listener(vec![(addr, conn.clone())]);
+    listener
+        .authorization
+        .install(addr, "test-peer".into(), &conn, &listener.cancellation);
+    let incoming = listener.test_sender();
+    (listener, incoming)
 }
 
 pub(crate) async fn datagram_pair() -> (ArcConn, tokio::net::UdpSocket) {
@@ -94,6 +88,18 @@ pub(crate) async fn datagram_pair() -> (ArcConn, tokio::net::UdpSocket) {
     conn.connect(peer.local_addr().unwrap()).await.unwrap();
     peer.connect(conn.local_addr().unwrap()).await.unwrap();
     (Arc::new(conn), peer)
+}
+
+pub(crate) fn file_offer_packet() -> Vec<u8> {
+    let mut packet = vec![
+        crate::file_transfer::OFFER_TYPE,
+        crate::file_transfer::VERSION,
+    ];
+    packet.extend_from_slice(&4242u16.to_be_bytes());
+    packet.extend_from_slice(&1024u64.to_be_bytes());
+    packet.extend_from_slice(&1u32.to_be_bytes());
+    packet.resize(81, 1);
+    packet
 }
 
 /// Real loopback datagrams reach the production receive loops. Only the first

@@ -10,8 +10,10 @@ use gtk::{
 };
 
 #[derive(CompositeTemplate, Default)]
-#[template(resource = "/de/feschber/LanMouse/authorization_window.ui")]
+#[template(resource = "/io/github/lucgray/Mouskip/authorization_window.ui")]
 pub struct AuthorizationWindow {
+    #[template_child]
+    pub message: TemplateChild<Label>,
     #[template_child]
     pub fingerprint: TemplateChild<Label>,
     #[template_child]

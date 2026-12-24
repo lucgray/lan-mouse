@@ -1,16 +1,17 @@
 [package]
 name = "input-emulation"
-description = "cross-platform input emulation library used by lan-mouse"
+description = "cross-platform input emulation library used by Mouskip"
 version = "0.4.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/feschber/lan-mouse"
+repository = "https://github.com/lucgray/mouskip"
 
 [[example]]
 name = "keymap_fd_churn"
 required-features = ["wlroots"]
 
 [dependencies]
+mouskip-brand = { path = "../mouskip-brand", version = "0.1.0" }
 async-trait = "0.1.80"
 futures = "0.3.28"
 log = "0.4.22"
@@ -70,6 +71,7 @@ windows = { version = "0.61.2", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",
     "Win32_Foundation",
+    "Win32_System_DataExchange",
     "Win32_Graphics",
     "Win32_Graphics_Gdi",
     "Win32_UI_Input_KeyboardAndMouse",

@@ -1,6 +1,4 @@
-use input_event::{
-    ClipboardEvent, ClipboardFile, Event as InputEvent, KeyboardEvent, PointerEvent,
-};
+use input_event::{ClipboardEvent, Event as InputEvent, KeyboardEvent, PointerEvent};
 use num_enum::{IntoPrimitive, TryFromPrimitive, TryFromPrimitiveError};
 use paste::paste;
 use std::{
@@ -54,6 +52,8 @@ pub enum ProtocolError {
     /// clipboard data too large
     #[error("clipboard data exceeds maximum size: {0} bytes")]
     ClipboardTooLarge(usize),
+    #[error("files require the streaming transfer protocol")]
+    FileStreamRequired,
     /// invalid UTF-8 in clipboard text
     #[error("invalid UTF-8 in clipboard text")]
     InvalidUtf8(#[from] std::string::FromUtf8Error),
@@ -64,6 +64,10 @@ pub enum ProtocolError {
     /// peer sent cannot describe a valid transfer
     #[error("invalid clipboard fragment header")]
     InvalidFragment,
+    #[error("invalid event frame length: {0}")]
+    InvalidFrameLength(usize),
+    #[error("event is not a clipboard event")]
+    NotClipboardEvent,
 }
 
 /// Position of a client
@@ -179,6 +183,8 @@ pub enum EventType {
     /// with another burst of [`ClipboardFragment`] datagrams.
     /// Payload: `[u32 transfer_id][u16 count]{u32 seq}*`
     ClipboardFragmentRequest,
+    /// Versioned file stream offer over authenticated DTLS.
+    FileStreamOffer,
 }
 
 impl ProtoEvent {
@@ -275,7 +281,8 @@ impl TryFrom<[u8; MAX_EVENT_SIZE]> for ProtoEvent {
             | EventType::ClipboardImage
             | EventType::ClipboardFile
             | EventType::ClipboardFragment
-            | EventType::ClipboardFragmentRequest => {
+            | EventType::ClipboardFragmentRequest
+            | EventType::FileStreamOffer => {
                 // Clipboard events use variable-length encoding
                 // This path should not be reached for fixed-size buffer decoding
                 Err(ProtocolError::BufferTooSmall)
@@ -411,25 +418,8 @@ pub fn encode_clipboard_event(event: &ProtoEvent) -> Result<Vec<u8>, ProtocolErr
         ProtoEvent::Input(InputEvent::Clipboard(ClipboardEvent::Image(png))) => {
             (EventType::ClipboardImage, png.as_slice())
         }
-        ProtoEvent::Input(InputEvent::Clipboard(ClipboardEvent::Files(files))) => {
-            let size = input_event::clipboard_files_payload_size(
-                files.iter().map(|f| (f.name.len(), f.data.len() as u64)),
-            );
-            if size > MAX_CLIPBOARD_TRANSFER_SIZE as u64 {
-                return Err(ProtocolError::ClipboardTooLarge(size as usize));
-            }
-            let mut buf = Vec::with_capacity(5 + size as usize);
-            buf.push(EventType::ClipboardFile as u8);
-            buf.extend_from_slice(&(size as u32).to_be_bytes());
-            buf.extend_from_slice(&(files.len() as u32).to_be_bytes());
-            for file in files {
-                let name = file.name.as_bytes();
-                buf.extend_from_slice(&(name.len() as u32).to_be_bytes());
-                buf.extend_from_slice(name);
-                buf.extend_from_slice(&(file.data.len() as u64).to_be_bytes());
-                buf.extend_from_slice(&file.data);
-            }
-            return Ok(buf);
+        ProtoEvent::Input(InputEvent::Clipboard(ClipboardEvent::Files(_))) => {
+            return Err(ProtocolError::FileStreamRequired);
         }
         _ => panic!("encode_clipboard_event called on non-clipboard event"),
     };
@@ -584,7 +574,7 @@ pub struct ClipboardReassembler {
 }
 
 /// drop an incomplete reassembly after this much silence
-const REASSEMBLY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+pub const REASSEMBLY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// no new fragment for this long mid-transfer → request retransmits
 const REQUEST_QUIET: std::time::Duration = std::time::Duration::from_millis(250);
@@ -747,11 +737,7 @@ pub fn decode_clipboard_event(buf: &[u8]) -> Result<ProtoEvent, ProtocolError> {
     let is_image = match event_type {
         t if t == EventType::ClipboardText as u8 => false,
         t if t == EventType::ClipboardImage as u8 || is_file => true,
-        _ => {
-            return Err(ProtocolError::InvalidEventId(
-                EventType::try_from(event_type).unwrap_err(),
-            ));
-        }
+        _ => return Err(ProtocolError::NotClipboardEvent),
     };
     if buf.len() < 5 {
         return Err(ProtocolError::BufferTooSmall);
@@ -763,9 +749,12 @@ pub fn decode_clipboard_event(buf: &[u8]) -> Result<ProtoEvent, ProtocolError> {
     if buf.len() < 5 + length {
         return Err(ProtocolError::BufferTooSmall);
     }
+    if buf.len() != 5 + length {
+        return Err(ProtocolError::InvalidFrameLength(buf.len()));
+    }
     let data = &buf[5..5 + length];
     let clipboard_event = if is_file {
-        ClipboardEvent::Files(decode_clipboard_files(data)?)
+        return Err(ProtocolError::FileStreamRequired);
     } else if is_image {
         ClipboardEvent::Image(data.to_vec())
     } else {
@@ -774,39 +763,24 @@ pub fn decode_clipboard_event(buf: &[u8]) -> Result<ProtoEvent, ProtocolError> {
     Ok(ProtoEvent::Input(InputEvent::Clipboard(clipboard_event)))
 }
 
-/// decode the `[u32 count]{[u32 name_len][name][u64 data_len][data]}`
-/// payload of a [`EventType::ClipboardFile`] event
-fn decode_clipboard_files(mut data: &[u8]) -> Result<Vec<ClipboardFile>, ProtocolError> {
-    if data.len() < 4 {
-        return Err(ProtocolError::BufferTooSmall);
+/// Decode exactly one DTLS application message. Never consume another datagram
+/// to complete a malformed frame: it may contain an unrelated input event.
+pub fn decode_event_frame(buf: &[u8]) -> Result<ProtoEvent, ProtocolError> {
+    let event_type = *buf.first().ok_or(ProtocolError::BufferTooSmall)?;
+    if is_clipboard_event_type(event_type) {
+        return decode_clipboard_event(buf);
     }
-    let count = u32::from_be_bytes(data[..4].try_into().unwrap()) as usize;
-    data = &data[4..];
-    let mut files = Vec::with_capacity(count.min(1024));
-    for _ in 0..count {
-        if data.len() < 4 {
-            return Err(ProtocolError::BufferTooSmall);
-        }
-        let name_len = u32::from_be_bytes(data[..4].try_into().unwrap()) as usize;
-        data = &data[4..];
-        if data.len() < name_len + 8 {
-            return Err(ProtocolError::BufferTooSmall);
-        }
-        let name = String::from_utf8(data[..name_len].to_vec())?;
-        data = &data[name_len..];
-        let data_len = u64::from_be_bytes(data[..8].try_into().unwrap()) as usize;
-        data = &data[8..];
-        if data.len() < data_len {
-            return Err(ProtocolError::BufferTooSmall);
-        }
-        let file_data = data[..data_len].to_vec();
-        data = &data[data_len..];
-        files.push(ClipboardFile {
-            name,
-            data: file_data,
-        });
+    if buf.len() > MAX_EVENT_SIZE {
+        return Err(ProtocolError::InvalidFrameLength(buf.len()));
     }
-    Ok(files)
+    let mut fixed = [0; MAX_EVENT_SIZE];
+    fixed[..buf.len()].copy_from_slice(buf);
+    let event: ProtoEvent = fixed.try_into()?;
+    let (_, expected): ([u8; MAX_EVENT_SIZE], usize) = event.clone().into();
+    if buf.len() != expected && buf.len() != MAX_EVENT_SIZE {
+        return Err(ProtocolError::InvalidFrameLength(buf.len()));
+    }
+    Ok(event)
 }
 
 /// whether an event type byte is one of the variable-length clipboard types
@@ -819,6 +793,44 @@ pub fn is_clipboard_event_type(event_type: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn framed_images_and_text_decode_in_both_receivers() {
+        for content in [
+            ClipboardEvent::Text("中文".into()),
+            ClipboardEvent::Image(vec![1, 2, 3]),
+        ] {
+            let event = ProtoEvent::Input(InputEvent::Clipboard(content));
+            let buf = encode_clipboard_event(&event).unwrap();
+            assert_eq!(as_input(decode_event_frame(&buf).unwrap()), as_input(event));
+            let mut truncated = buf.clone();
+            truncated.pop();
+            assert!(decode_event_frame(&truncated).is_err());
+            // A malformed clipboard frame cannot consume the following heartbeat.
+            assert!(matches!(
+                decode_event_frame(&[EventType::Ping as u8]).unwrap(),
+                ProtoEvent::Ping
+            ));
+            let mut extra = buf;
+            extra.push(0);
+            assert!(decode_event_frame(&extra).is_err());
+        }
+    }
+
+    #[test]
+    fn framed_fixed_events_reject_truncation_and_keep_padded_compatibility() {
+        let event = ProtoEvent::Enter(Position::Left, 0.5);
+        let (buf, len): ([u8; MAX_EVENT_SIZE], usize) = event.clone().into();
+        assert!(
+            matches!(decode_event_frame(&buf[..len]).unwrap(), ProtoEvent::Enter(Position::Left, t) if t == 0.5)
+        );
+        assert!(
+            matches!(decode_event_frame(&buf).unwrap(), ProtoEvent::Enter(Position::Left, t) if t == 0.5)
+        );
+        assert!(decode_event_frame(&buf[..len - 1]).is_err());
+        assert!(decode_event_frame(&[]).is_err());
+        assert!(decode_clipboard_event(&[EventType::Ping as u8]).is_err());
+    }
 
     fn roundtrip(event: ProtoEvent) -> ProtoEvent {
         let (buf, len) = event.into();
@@ -1056,45 +1068,11 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_files_roundtrip() {
-        let event = ProtoEvent::Input(InputEvent::Clipboard(ClipboardEvent::Files(vec![
-            ClipboardFile {
-                name: "报告.txt".to_string(),
-                data: b"hello".to_vec(),
-            },
-            ClipboardFile {
-                name: "a.bin".to_string(),
-                data: vec![0u8; 3000],
-            },
-        ])));
-        let buf = encode_clipboard_event(&event).expect("encode");
-        assert_eq!(buf[0], EventType::ClipboardFile as u8);
-        assert!(is_clipboard_event_type(buf[0]));
-        match decode_clipboard_event(&buf).expect("decode") {
-            ProtoEvent::Input(InputEvent::Clipboard(ClipboardEvent::Files(files))) => {
-                assert_eq!(files.len(), 2);
-                assert_eq!(files[0].name, "报告.txt");
-                assert_eq!(files[0].data, b"hello");
-                assert_eq!(files[1].name, "a.bin");
-                assert_eq!(files[1].data.len(), 3000);
-            }
-            other => panic!("expected clipboard files, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn clipboard_files_reject_truncated() {
-        // count=1 then a name_len that overruns the payload
-        let mut data = vec![];
-        data.extend_from_slice(&1u32.to_be_bytes());
-        data.extend_from_slice(&100u32.to_be_bytes());
-        data.extend_from_slice(b"x");
-        let mut buf = vec![EventType::ClipboardFile as u8];
-        buf.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        buf.extend_from_slice(&data);
+    fn streaming_files_cannot_use_whole_payload_encoding() {
+        let event = ProtoEvent::Input(InputEvent::Clipboard(ClipboardEvent::Files(vec![])));
         assert!(matches!(
-            decode_clipboard_event(&buf),
-            Err(ProtocolError::BufferTooSmall)
+            encode_clipboard_event(&event),
+            Err(ProtocolError::FileStreamRequired)
         ));
     }
 

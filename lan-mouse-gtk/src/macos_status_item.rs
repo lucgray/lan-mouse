@@ -53,9 +53,9 @@ pub fn setup(app: &adw::Application, window: &Window) {
 
             let delegate = new_delegate();
             let menu = menu(&[
-                menu_item(c"Open Lan Mouse", c"showLanMouse:"),
+                menu_item(c"Open Mouskip", c"showLanMouse:"),
                 separator_item(),
-                menu_item(c"Quit Lan Mouse", c"quitLanMouse:"),
+                menu_item(c"Quit Mouskip", c"quitLanMouse:"),
             ]);
 
             let status_bar = msg_send_id(class(c"NSStatusBar"), sel(c"systemStatusBar"));
@@ -71,7 +71,7 @@ pub fn setup(app: &adw::Application, window: &Window) {
             let button = msg_send_id(status_item, sel(c"button"));
             assert!(!button.is_null(), "NSStatusItem.button was null");
             set_button_image(button);
-            msg_send_void_id(button, sel(c"setToolTip:"), nsstring(c"Lan Mouse"));
+            msg_send_void_id(button, sel(c"setToolTip:"), nsstring(c"Mouskip"));
             msg_send_void_id(status_item, sel(c"setMenu:"), menu);
 
             for item in menu_items(menu) {
@@ -95,7 +95,7 @@ pub fn setup(app: &adw::Application, window: &Window) {
 
 // Prefer a pre-rendered template PNG (black silhouette with alpha) so macOS
 // auto-tints the glyph to match the menu bar in light and dark modes.
-// Falls back to the full-color icns, then to "LM" text.
+// Falls back to the full-color icns, then to "M" text.
 unsafe fn set_button_image(button: Id) {
     if let Some(image) = load_menubar_template() {
         msg_send_void_bool(image, sel(c"setTemplate:"), 1);
@@ -107,7 +107,7 @@ unsafe fn set_button_image(button: Id) {
         return;
     }
     log::warn!("no menu bar image available; falling back to text title");
-    msg_send_void_id(button, sel(c"setTitle:"), nsstring(c"LM"));
+    msg_send_void_id(button, sel(c"setTitle:"), nsstring(c"M"));
 }
 
 unsafe fn load_menubar_template() -> Option<Id> {

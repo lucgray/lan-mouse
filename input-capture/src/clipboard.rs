@@ -1,76 +1,152 @@
-use arboard::Clipboard;
-use input_event::{ClipboardEvent, ClipboardFile, Event, decode_image_rgba, encode_image_rgba};
-use input_event::{MAX_CLIPBOARD_TRANSFER_SIZE, clipboard_files_payload_size};
-use std::io::Read;
-use std::sync::{Arc, Mutex};
+use arboard::{Clipboard, ImageData};
+use input_event::{ClipboardEvent, ClipboardFile, Event, encode_image_rgba};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, AtomicUsize, Ordering},
+};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{self, Receiver, Sender};
+use tokio::task::spawn_blocking;
+use tokio::time::{MissedTickBehavior, interval};
 
 use crate::{CaptureError, CaptureEvent};
 
-#[derive(Debug, thiserror::Error)]
-enum ClipboardReadError {
-    #[error("clipboard files exceed transfer limit: {0} bytes")]
-    TooLarge(u64),
+#[cfg(windows)]
+fn native_sequence() -> u32 {
+    unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() }
+}
+#[cfg(not(windows))]
+fn native_sequence() -> u32 {
+    input_event::clipboard_selection_sequence()
+}
+struct RefreshDone(Option<tokio::sync::oneshot::Sender<()>>);
+impl Drop for RefreshDone {
+    fn drop(&mut self) {
+        if let Some(reply) = self.0.take() {
+            if reply.send(()).is_err() {
+                log::debug!("clipboard refresh request cancelled");
+            }
+        }
+    }
+}
+
+/// Capture metadata only. File bytes are read after switching to the peer.
+fn read_clipboard_files(paths: Vec<std::path::PathBuf>) -> Option<ClipboardEvent> {
+    let mut files = Vec::new();
+    for path in paths {
+        match ClipboardFile::from_path(path) {
+            Ok(file) => files.push(file),
+            Err(error) => log::warn!("cannot inspect clipboard file: {error}"),
+        }
+    }
+    (!files.is_empty()).then_some(ClipboardEvent::Files(files))
+}
+
+#[derive(Default)]
+struct Selection {
+    sequence: u32,
+    remote_echo: Option<u32>,
+    failed: Option<(ClipboardEvent, Instant)>,
+}
+
+#[derive(Debug)]
+struct QueuedClipboard {
+    event: CaptureEvent,
+    revision: u64,
 }
 
 /// Clipboard monitor that watches for clipboard changes
 pub struct ClipboardMonitor {
-    event_rx: Receiver<CaptureEvent>,
-    _event_tx: Sender<CaptureEvent>,
-    recorder: ClipboardSigRecorder,
-    /// signature whose last share attempt failed, with the failure
-    /// time — suppresses automatic re-emits for [`FAILED_RETRY`] so an
-    /// unreachable peer does not produce a send (and a failure toast)
-    /// on every poll tick
-    failed_sig: Arc<Mutex<Option<(ContentSig, Instant)>>>,
-    enabled: Arc<Mutex<bool>>,
-    /// the polling thread — kept so the service can supervise it with
-    /// [`Self::is_alive`] instead of waiting on channel state alone
-    task: std::thread::JoinHandle<()>,
-}
-
-/// records which clipboard signature this host placed itself, so a
-/// received transfer written to the local clipboard is not read back
-/// as a fresh local change and echoed to the peer. Cloneable and
-/// `Send`, so the detached write task that applies a received
-/// clipboard can record the signature it actually produced.
-#[derive(Clone)]
-pub struct ClipboardSigRecorder {
-    last_sig: Arc<Mutex<Option<ContentSig>>>,
+    refresh_tx: mpsc::UnboundedSender<tokio::sync::oneshot::Sender<()>>,
+    selection: Arc<Mutex<Selection>>,
+    event_rx: Receiver<QueuedClipboard>,
+    _event_tx: Sender<QueuedClipboard>,
+    task: tokio::task::JoinHandle<()>,
+    last_content: Arc<Mutex<Option<ClipboardEvent>>>,
     last_change: Arc<Mutex<Option<Instant>>>,
+    enabled: Arc<Mutex<bool>>,
+    remote_write: Arc<AtomicUsize>,
+    write_revision: Arc<AtomicU64>,
+    refresh_local: Arc<AtomicU64>,
 }
 
-impl ClipboardSigRecorder {
-    /// Update the last known clipboard content (called when we set the
-    /// clipboard). This prevents detecting our own clipboard changes
-    /// as external changes.
-    ///
-    /// Must be called with the content as it actually landed — e.g. a
-    /// received file renamed on disk to `name (N)` must record the
-    /// renamed signature or the monitor reads it back as a change.
-    pub fn update(&self, content: &ClipboardEvent) {
-        let mut last_sig = self.last_sig.lock().unwrap();
-        let mut last_change = self.last_change.lock().unwrap();
-        *last_sig = Some(sig_of(content));
-        *last_change = Some(Instant::now());
-    }
-    /// Inspect and publish one observation. Closures keep native clipboard access
-    /// on its owning thread and let tests exercise backpressure without OS writes.
-    fn capture_change(
-        &self,
-        sig: ContentSig,
-        read_content: impl FnOnce(&ContentSig) -> Result<Option<ClipboardEvent>, ClipboardReadError>,
-        send_event: impl FnOnce(CaptureEvent),
-    ) {
-        // Check if content changed
-        let mut last_sig = self.last_sig.lock().unwrap();
-        let mut last_change = self.last_change.lock().unwrap();
+/// Shared suppression state for one serial remote clipboard writer. Each
+/// pending/active request owns a lease; sampling resumes after all leases end.
+#[derive(Clone)]
+pub struct ClipboardFeedback {
+    selection: Arc<Mutex<Selection>>,
+    last_content: Arc<Mutex<Option<ClipboardEvent>>>,
+    last_change: Arc<Mutex<Option<Instant>>>,
+    remote_write: Arc<AtomicUsize>,
+    write_revision: Arc<AtomicU64>,
+    refresh_local: Arc<AtomicU64>,
+}
 
-        let content_changed = match last_sig.as_ref() {
-            None => true,
-            Some(last) => last != &sig,
-        };
+pub struct ClipboardWriteGuard(ClipboardFeedback, bool);
+
+impl ClipboardFeedback {
+    pub fn update(&self, event: &ClipboardEvent) {
+        self.clone().begin_write().finish(Some(event.clone()));
+    }
+
+    pub fn begin_write(self) -> ClipboardWriteGuard {
+        self.remote_write.fetch_add(1, Ordering::SeqCst);
+        self.write_revision.fetch_add(1, Ordering::SeqCst);
+        ClipboardWriteGuard(self, false)
+    }
+    pub fn is_writing(&self) -> bool {
+        self.remote_write.load(Ordering::SeqCst) != 0
+    }
+
+    fn publish_sample(
+        &self,
+        enabled: &Mutex<bool>,
+        reader: &mut ClipboardReader,
+        read_revision: u64,
+        current_content: ClipboardEvent,
+    ) -> Option<QueuedClipboard> {
+        // Keep enabled -> content -> change lock order. Toggle must
+        // not deadlock against cache publication, nor hold a lock
+        // while the event queue waits for its consumer.
+        let enabled = enabled.lock().unwrap();
+        if !*enabled {
+            reader.images.0 = None;
+            return None;
+        }
+        let mut last_content = self.last_content.lock().unwrap();
+        let mut last_change = self.last_change.lock().unwrap();
+        if self.is_writing() || self.write_revision.load(Ordering::SeqCst) != read_revision {
+            reader.images.0 = None;
+            return None;
+        }
+
+        let mut selection = self.selection.lock().unwrap();
+        if let Some((failed, at)) = &selection.failed {
+            if failed == &current_content && at.elapsed() < Duration::from_secs(5) {
+                reader.images.0 = None;
+                return None;
+            }
+            selection.failed = None;
+        }
+        let mut new_selection = false;
+        if matches!(current_content, ClipboardEvent::Files(_)) {
+            let sequence = reader.sequence;
+            let own_echo = selection.remote_echo == Some(sequence)
+                && last_content.as_ref() == Some(&current_content);
+            new_selection = !own_echo
+                && (sequence != selection.sequence
+                    || (reader.refreshing && last_content.as_ref() != Some(&current_content)));
+            selection.sequence = sequence;
+            if own_echo {
+                selection.remote_echo = None;
+            }
+        }
+        let content_changed = new_selection
+            || (read_revision != 0 && self.refresh_local.load(Ordering::SeqCst) == read_revision)
+            || match last_content.as_ref() {
+                None => true,
+                Some(last) => last != &current_content,
+            };
 
         if content_changed {
             // Debounce: ignore changes within 200ms of last change
@@ -80,201 +156,154 @@ impl ClipboardSigRecorder {
                 Some(instant) => instant.elapsed() > Duration::from_millis(200),
             };
 
-            if should_emit {
-                let current_content = match read_content(&sig) {
-                    Ok(Some(content)) => content,
-                    Ok(None) => return,
-                    Err(ClipboardReadError::TooLarge(bytes)) => {
-                        log::warn!(
-                            "clipboard files exceed transfer limit: {bytes} > {MAX_CLIPBOARD_TRANSFER_SIZE} bytes; keeping local clipboard unchanged"
-                        );
-                        *last_sig = Some(sig);
-                        *last_change = Some(Instant::now());
-                        return;
-                    }
-                };
+            if should_emit || new_selection {
+                selection.remote_echo = None;
                 log::info!(
-                    "Clipboard changed: {} ({} bytes)",
-                    current_content,
+                    "Clipboard changed: {:?} ({} bytes)",
+                    current_content.kind(),
                     current_content.content_len()
                 );
-                *last_sig = Some(sig);
+                *last_content = Some(current_content.clone());
                 *last_change = Some(Instant::now());
+                // An old sample must not clear a newer failed-write refresh.
+                let _ = self.refresh_local.compare_exchange(
+                    read_revision,
+                    0,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                );
 
-                // The consumer may update this state before it can drain the
-                // queue. Never hold either guard across a blocking send.
-                drop(last_change);
-                drop(last_sig);
-                send_event(CaptureEvent::Input(Event::Clipboard(current_content)));
+                return Some(QueuedClipboard {
+                    event: CaptureEvent::Input(Event::Clipboard(current_content)),
+                    revision: read_revision,
+                });
             } else {
+                reader.images.0 = None;
                 log::trace!("Clipboard changed but debounced (too recent)");
             }
         }
+        None
     }
 }
 
-/// minimum gap between automatic re-emits of a signature whose share
-/// attempt failed — bounds resend churn while still letting "copy the
-/// same content again" work as a retry
-const FAILED_RETRY: Duration = Duration::from_secs(5);
-
-/// identity of the current clipboard payload. Files compare by the
-/// set of file names only — contents are read just once per change,
-/// and a file list this host put on the clipboard after a received
-/// transfer (same names, different directory) still matches. Images
-/// compare by a hash of the raw pixels — PNG-encoding a screenshot
-/// every poll tick just for change detection costs real CPU, and the
-/// PNG is only needed once an actual change is detected.
-#[derive(Debug, PartialEq)]
-enum ContentSig {
-    Text(String),
-    /// hash of width, height and the raw RGBA bytes
-    Image(u64),
-    Files(Vec<String>),
-}
-
-fn image_sig(width: usize, height: usize, rgba: &[u8]) -> ContentSig {
-    use std::hash::Hasher;
-    // Compare identical pixels consistently across polls and received transfers.
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    hasher.write_usize(width);
-    hasher.write_usize(height);
-    hasher.write(rgba);
-    ContentSig::Image(hasher.finish())
-}
-
-fn file_name(path: &std::path::Path) -> Option<String> {
-    path.file_name()?.to_str().map(|s| s.to_string())
-}
-
-/// read the clipboard's signature: file list first (a copied file may
-/// also offer its path as text), then images, then text. An image wins
-/// over text because applications that copy an image commonly also offer
-/// alt text or a URL for it — the image is the more specific payload.
-/// Returns `None` for empty or unsupported content.
-fn read_clipboard_sig(clipboard: &mut Clipboard) -> Option<ContentSig> {
-    match clipboard.get().file_list() {
-        Ok(paths) if !paths.is_empty() => {
-            return Some(ContentSig::Files(
-                paths.iter().filter_map(|p| file_name(p)).collect(),
-            ));
-        }
-        _ => {}
-    }
-    match clipboard.get_image() {
-        Ok(image) => {
-            log::trace!(
-                "Clipboard image read: {}x{}, {} bytes RGBA",
-                image.width,
-                image.height,
-                image.bytes.len()
-            );
-            return Some(image_sig(image.width, image.height, &image.bytes));
-        }
-        Err(e) => log::trace!("No clipboard image: {}", e),
-    }
-    match clipboard.get_text() {
-        Ok(text) => {
-            log::trace!("Clipboard text read: {} bytes", text.len());
-            return Some(ContentSig::Text(text));
-        }
-        Err(e) => log::trace!("No clipboard text: {}", e),
-    }
-    None
-}
-
-/// load the payload a signature refers to; for files this is when the
-/// file contents are actually read (regular files only)
-fn event_from_sig(
-    clipboard: &mut Clipboard,
-    sig: &ContentSig,
-) -> Result<Option<ClipboardEvent>, ClipboardReadError> {
-    Ok(match sig {
-        ContentSig::Text(t) => Some(ClipboardEvent::Text(t.clone())),
-        ContentSig::Image(_) => {
-            // the sig only stored the pixel hash — re-read the image
-            // and PNG-encode it now that a real change was detected
-            match clipboard.get_image() {
-                Ok(image) => {
-                    encode_image_rgba(image.width as u32, image.height as u32, &image.bytes)
-                        .map(ClipboardEvent::Image)
+impl ClipboardWriteGuard {
+    pub fn finish(mut self, content: Option<ClipboardEvent>) {
+        self.1 = content.is_some();
+        if let Some(content) = content {
+            let mut last = self.0.last_content.lock().unwrap();
+            let mut changed = self.0.last_change.lock().unwrap();
+            let mut selection = self.0.selection.lock().unwrap();
+            selection.failed = None;
+            selection.remote_echo = None;
+            if matches!(content, ClipboardEvent::Files(_)) {
+                let now = native_sequence();
+                #[cfg(not(windows))]
+                if selection.sequence == now {
+                    selection.remote_echo = Some(now.wrapping_add(1));
                 }
-                Err(e) => {
-                    log::warn!("clipboard image vanished between sig and read: {e}");
-                    None
-                }
+                selection.sequence = now;
             }
+            *last = Some(content);
+            *changed = Some(Instant::now());
+            self.0.refresh_local.store(0, Ordering::SeqCst);
         }
-        ContentSig::Files(_) => match clipboard.get().file_list() {
-            Ok(paths) => return read_clipboard_files(paths),
-            Err(error) => {
-                log::warn!("cannot read clipboard file list: {error}");
+    }
+}
+
+impl Drop for ClipboardWriteGuard {
+    fn drop(&mut self) {
+        let revision = self
+            .0
+            .write_revision
+            .fetch_add(1, Ordering::SeqCst)
+            .wrapping_add(1);
+        if !self.1 {
+            self.0.refresh_local.store(revision, Ordering::SeqCst);
+        }
+        self.0.remote_write.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Keep at most one raw image, bounded to 64 MiB. Oversized images still
+/// encode normally, but are not retained. No duplicate PNG is cached.
+#[derive(Default)]
+struct ImageCache(Option<(usize, usize, Vec<u8>)>);
+
+impl ImageCache {
+    fn encode_with<F>(&mut self, image: ImageData<'_>, encode: F) -> Option<ClipboardEvent>
+    where
+        F: FnOnce(u32, u32, &[u8]) -> Option<Vec<u8>>,
+    {
+        let width = u32::try_from(image.width).ok()?;
+        let height = u32::try_from(image.height).ok()?;
+        let expected = image.width.checked_mul(image.height)?.checked_mul(4)?;
+        if expected != image.bytes.len() {
+            self.0 = None;
+            return None;
+        }
+        if self.0.as_ref().is_some_and(|(width, height, bytes)| {
+            *width == image.width
+                && *height == image.height
+                && bytes.as_slice() == image.bytes.as_ref()
+        }) {
+            return None;
+        }
+        let png = encode(width, height, &image.bytes)?;
+        self.0 = if image.bytes.len() <= 64 * 1024 * 1024 {
+            Some((image.width, image.height, image.bytes.into_owned()))
+        } else {
+            None
+        };
+        Some(ClipboardEvent::Image(png))
+    }
+}
+
+#[derive(Default)]
+struct ClipboardReader {
+    sequence: u32,
+    refreshing: bool,
+    clipboard: Option<Clipboard>,
+    images: ImageCache,
+    revision: Option<u64>,
+}
+
+impl ClipboardReader {
+    fn begin_sample(&mut self, revision: u64, refresh: bool) {
+        if self.revision != Some(revision) {
+            if refresh {
+                self.images.0 = None;
+            }
+            self.revision = Some(revision);
+        }
+    }
+
+    /// Prefer the actual selection to a file path, URL or alt text.
+    fn read(&mut self) -> Option<ClipboardEvent> {
+        if self.clipboard.is_none() {
+            self.clipboard = Clipboard::new()
+                .map_err(|e| {
+                    log::debug!("Failed to create clipboard: {e}");
+                })
+                .ok();
+        }
+        let clipboard = self.clipboard.as_mut()?;
+        if let Some(paths) = clipboard.get().file_list().ok().filter(|p| !p.is_empty()) {
+            self.images.0 = None;
+            self.sequence = native_sequence();
+            return read_clipboard_files(paths);
+        }
+        match clipboard.get_image() {
+            Ok(image) => self.images.encode_with(image, encode_image_rgba),
+            Err(e) => {
+                log::trace!("No clipboard image: {e}");
+                self.images.0 = None;
+                if let Ok(text) = clipboard.get_text() {
+                    return Some(ClipboardEvent::Text(text));
+                }
+                // Retry platform access on the next poll after a failed read.
+                self.clipboard = None;
                 None
             }
-        },
-    })
-}
-
-/// Reject the whole selection before reading any payload. The size includes the
-/// wire headers and UTF-8 names, and is checked again if files grow while reading.
-fn read_clipboard_files(
-    paths: Vec<std::path::PathBuf>,
-) -> Result<Option<ClipboardEvent>, ClipboardReadError> {
-    let mut entries = Vec::new();
-    for path in paths {
-        let Some(name) = file_name(&path) else {
-            continue;
-        };
-        match path.metadata() {
-            Ok(meta) if meta.is_file() => entries.push((path, name, meta.len())),
-            Ok(_) => log::info!("skipping non-file clipboard entry"),
-            Err(error) => log::warn!("cannot inspect clipboard file: {error}"),
-        }
-    }
-    let size =
-        clipboard_files_payload_size(entries.iter().map(|(_, name, len)| (name.len(), *len)));
-    if size > MAX_CLIPBOARD_TRANSFER_SIZE as u64 {
-        return Err(ClipboardReadError::TooLarge(size));
-    }
-    let headers = clipboard_files_payload_size(entries.iter().map(|(_, name, _)| (name.len(), 0)));
-    let mut remaining = MAX_CLIPBOARD_TRANSFER_SIZE as u64 - headers;
-    let mut files = Vec::with_capacity(entries.len());
-    for (path, name, expected) in entries {
-        let result = std::fs::File::open(&path).and_then(|file| {
-            let mut data = Vec::new();
-            data.try_reserve_exact(expected as usize)
-                .map_err(std::io::Error::other)?;
-            file.take(remaining + 1).read_to_end(&mut data)?;
-            Ok(data)
-        });
-        match result {
-            Ok(data) => {
-                if data.len() as u64 > remaining {
-                    return Err(ClipboardReadError::TooLarge(
-                        MAX_CLIPBOARD_TRANSFER_SIZE as u64 - remaining + data.len() as u64,
-                    ));
-                }
-                remaining -= data.len() as u64;
-                files.push(ClipboardFile { name, data });
-            }
-            Err(error) => log::warn!("cannot read clipboard file: {error}"),
-        }
-    }
-    Ok((!files.is_empty()).then_some(ClipboardEvent::Files(files)))
-}
-
-fn sig_of(event: &ClipboardEvent) -> ContentSig {
-    match event {
-        ClipboardEvent::Text(t) => ContentSig::Text(t.clone()),
-        // the wire payload is PNG but the monitor compares raw pixels,
-        // so decode back — same pixels produce the same hash and the
-        // applied transfer is not read back as a local change
-        ClipboardEvent::Image(png) => match decode_image_rgba(png) {
-            Some((w, h, rgba)) => image_sig(w as usize, h as usize, &rgba),
-            None => ContentSig::Image(0),
-        },
-        ClipboardEvent::Files(files) => {
-            ContentSig::Files(files.iter().map(|f| f.name.clone()).collect())
         }
     }
 }
@@ -282,135 +311,208 @@ fn sig_of(event: &ClipboardEvent) -> ContentSig {
 impl ClipboardMonitor {
     pub fn new() -> Result<Self, CaptureError> {
         let (event_tx, event_rx) = mpsc::channel(16);
-        let recorder = ClipboardSigRecorder {
-            last_sig: Arc::new(Mutex::new(None)),
-            last_change: Arc::new(Mutex::new(None)),
-        };
-        let failed_sig: Arc<Mutex<Option<(ContentSig, Instant)>>> = Arc::new(Mutex::new(None));
+        let (refresh_tx, mut refresh_rx) = mpsc::unbounded_channel();
+        let selection = Arc::new(Mutex::new(Selection::default()));
+        let last_content: Arc<Mutex<Option<ClipboardEvent>>> = Arc::new(Mutex::new(None));
+        let last_change: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
         let enabled = Arc::new(Mutex::new(true));
+        let remote_write = Arc::new(AtomicUsize::new(0));
+        let writing = remote_write.clone();
+        let write_revision = Arc::new(AtomicU64::new(0));
+        let revisions = write_revision.clone();
+        let refresh_local = Arc::new(AtomicU64::new(0));
 
-        let recorder_clone = recorder.clone();
-        let failed_sig_clone = failed_sig.clone();
+        let feedback = ClipboardFeedback {
+            selection: selection.clone(),
+            last_content: last_content.clone(),
+            last_change: last_change.clone(),
+            remote_write: remote_write.clone(),
+            write_revision: write_revision.clone(),
+            refresh_local: refresh_local.clone(),
+        };
         let enabled_clone = enabled.clone();
         let event_tx_clone = event_tx.clone();
 
-        // dedicated worker thread owning ONE persistent clipboard
-        // handle — arboard's Linux backends hold an X connection and a
-        // listener thread per instance, so creating a fresh Clipboard
-        // per poll tick is real churn (it is also !Send, which is why
-        // the polling used to bounce through spawn_blocking)
-        let task = std::thread::spawn(move || {
-            let mut clipboard: Option<Clipboard> = None;
+        let reader = Arc::new(Mutex::new(ClipboardReader::default()));
+        // Spawn monitoring task
+        let task = tokio::spawn(async move {
+            let mut check_interval = interval(Duration::from_millis(500));
+            check_interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
             loop {
-                std::thread::sleep(Duration::from_millis(500));
+                let request = tokio::select! {
+                    _ = check_interval.tick() => None,
+                    request = refresh_rx.recv() => match request {
+                        Some(reply) => Some(reply),
+                        None => break,
+                    },
+                };
+                let refreshing = request.is_some();
+                let _done = RefreshDone(request);
 
-                if !*enabled_clone.lock().unwrap() {
-                    continue;
-                }
-
-                if clipboard.is_none() {
-                    match Clipboard::new() {
-                        Ok(c) => clipboard = Some(c),
-                        Err(e) => {
-                            log::debug!("Failed to create clipboard: {}", e);
-                            continue;
-                        }
-                    }
-                }
-                let cb = clipboard.as_mut().unwrap();
-
-                #[cfg(windows)]
-                let clipboard_access = input_event::clipboard_access();
-
-                // Get current clipboard signature (files compare by
-                // name — contents are read only on real changes)
-                let Some(sig) = read_clipboard_sig(cb) else {
-                    // Clipboard might be empty or contain non-shareable data
-                    continue;
+                // Check if enabled
+                let is_enabled = {
+                    let enabled = enabled_clone.lock().unwrap();
+                    *enabled
                 };
 
-                // a signature whose share just failed may only
-                // re-emit after FAILED_RETRY — an unreachable peer
-                // would otherwise retry (and error) every tick
-                let retry_suppressed = failed_sig_clone
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(|(fs, at)| *fs == sig && at.elapsed() < FAILED_RETRY);
-                if retry_suppressed {
+                if !is_enabled || writing.load(Ordering::SeqCst) != 0 {
                     continue;
                 }
 
-                let mut channel_closed = false;
-                recorder_clone.capture_change(
-                    sig,
-                    |sig| event_from_sig(cb, sig),
-                    |event| {
-                        #[cfg(windows)]
-                        drop(clipboard_access);
-                        if event_tx_clone.blocking_send(event).is_err() {
-                            log::error!("clipboard event receiver closed, stopping monitor");
-                            channel_closed = true;
-                        }
-                    },
-                );
-                if channel_closed {
+                // Read clipboard in blocking task
+                let feedback = feedback.clone();
+                let event_tx_clone2 = event_tx_clone.clone();
+                let read_revision = revisions.load(Ordering::SeqCst);
+                let reader = reader.clone();
+                let enabled = enabled_clone.clone();
+
+                if let Err(error) = spawn_blocking(move || {
+                    let access = input_event::clipboard_access();
+                    let mut reader = reader.lock().unwrap();
+                    reader.refreshing = refreshing;
+                    let refresh = feedback.last_content.lock().unwrap().is_none()
+                        || (read_revision != 0
+                            && feedback.refresh_local.load(Ordering::SeqCst) == read_revision);
+                    reader.begin_sample(read_revision, refresh);
+                    let Some(current_content) = reader.read() else {
+                        return;
+                    };
+
+                    let queued = feedback.publish_sample(
+                        &enabled,
+                        &mut reader,
+                        read_revision,
+                        current_content,
+                    );
+                    drop(reader);
+                    drop(access);
+                    if queued.is_some_and(|event| event_tx_clone2.blocking_send(event).is_err()) {
+                        log::debug!("clipboard event receiver closed");
+                    }
+                })
+                .await
+                {
+                    log::error!("clipboard reader stopped: {error}");
                     break;
                 }
             }
         });
 
         Ok(Self {
+            refresh_tx,
+            selection,
             event_rx,
             _event_tx: event_tx,
-            recorder,
-            failed_sig,
-            enabled,
             task,
+            last_content,
+            last_change,
+            enabled,
+            remote_write,
+            write_revision,
+            refresh_local,
         })
     }
 
-    /// whether the polling task is still running — polled by the
-    /// service liveness tick; `recv()` returning `None` already
-    /// detects death, this exists so supervision does not depend on
-    /// which channel arm happens to fire first
     pub fn is_alive(&self) -> bool {
         !self.task.is_finished()
     }
 
-    /// handle recording signatures of clipboard content this host
-    /// applied itself — pass to the detached task that writes a
-    /// received clipboard so the write is not read back as a change
-    pub fn recorder(&self) -> ClipboardSigRecorder {
-        self.recorder.clone()
+    pub fn recorder(&self) -> ClipboardFeedback {
+        self.feedback()
+    }
+
+    pub fn feedback(&self) -> ClipboardFeedback {
+        ClipboardFeedback {
+            selection: self.selection.clone(),
+            last_content: self.last_content.clone(),
+            last_change: self.last_change.clone(),
+            remote_write: self.remote_write.clone(),
+            write_revision: self.write_revision.clone(),
+            refresh_local: self.refresh_local.clone(),
+        }
     }
 
     /// Receive the next clipboard event
     pub async fn recv(&mut self) -> Option<CaptureEvent> {
-        self.event_rx.recv().await
+        while let Some(queued) = self.event_rx.recv().await {
+            if *self.enabled.lock().unwrap()
+                && self.remote_write.load(Ordering::SeqCst) == 0
+                && queued.revision == self.write_revision.load(Ordering::SeqCst)
+            {
+                return Some(queued.event);
+            }
+        }
+        None
+    }
+
+    pub fn refresh(&self) -> tokio::sync::oneshot::Receiver<()> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        if self.refresh_tx.send(tx).is_err() {
+            log::warn!("clipboard refresh worker stopped");
+        }
+        rx
+    }
+
+    pub fn try_recv(&mut self) -> Option<CaptureEvent> {
+        while let Ok(queued) = self.event_rx.try_recv() {
+            if *self.enabled.lock().unwrap()
+                && self.remote_write.load(Ordering::SeqCst) == 0
+                && queued.revision == self.write_revision.load(Ordering::SeqCst)
+            {
+                return Some(queued.event);
+            }
+        }
+        None
+    }
+
+    pub fn mark_share_failed(&self) {
+        let failed = self.last_content.lock().unwrap().take();
+        if let Some(content) = failed {
+            self.selection.lock().unwrap().failed = Some((content, Instant::now()));
+            self.write_revision.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     /// Enable clipboard monitoring
     pub fn enable(&self) {
         let mut enabled = self.enabled.lock().unwrap();
-        *enabled = true;
+        if !*enabled {
+            self.write_revision.fetch_add(1, Ordering::SeqCst);
+            *self.last_content.lock().unwrap() = None;
+            *self.last_change.lock().unwrap() = None;
+            *self.selection.lock().unwrap() = Selection::default();
+            self.refresh_local.store(0, Ordering::SeqCst);
+            *enabled = true;
+        }
         log::info!("Clipboard monitoring enabled");
     }
 
     /// Disable clipboard monitoring
     pub fn disable(&self) {
         let mut enabled = self.enabled.lock().unwrap();
-        *enabled = false;
+        if *enabled {
+            *enabled = false;
+            self.write_revision.fetch_add(1, Ordering::SeqCst);
+        }
         log::info!("Clipboard monitoring disabled");
     }
 
-    /// record that sharing the current signature failed: forget it so
-    /// a re-copy of the same content can retry, but suppress automatic
-    /// re-emits for [`FAILED_RETRY`] — without that an unreachable peer
-    /// produces a send attempt and a failure toast on every poll tick.
-    pub fn mark_share_failed(&self) {
-        let sig = self.recorder.last_sig.lock().unwrap().take();
-        *self.failed_sig.lock().unwrap() = sig.map(|s| (s, Instant::now()));
+    /// Update the last known clipboard content (called when we set the clipboard)
+    /// This prevents detecting our own clipboard changes as external changes
+    pub fn update_last_content(&self, content: ClipboardEvent) {
+        self.write_revision.fetch_add(1, Ordering::SeqCst);
+        let mut last_content = self.last_content.lock().unwrap();
+        let mut last_change = self.last_change.lock().unwrap();
+        *last_content = Some(content);
+        *last_change = Some(Instant::now());
+        self.refresh_local.store(0, Ordering::SeqCst);
+    }
+}
+
+impl Drop for ClipboardMonitor {
+    fn drop(&mut self) {
+        self.task.abort();
     }
 }
 
@@ -418,185 +520,458 @@ impl ClipboardMonitor {
 mod tests {
     use super::*;
 
-    #[test]
-    fn regression_large_file_selection_is_rejected_before_loading() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut paths = Vec::new();
-        for (i, size) in [367_449_096, 88_878_451, 23_995_223]
-            .into_iter()
-            .enumerate()
-        {
-            let path = dir.path().join(format!("{i}.zip"));
-            std::fs::File::create(&path).unwrap().set_len(size).unwrap();
-            paths.push(path);
+    fn image(width: usize, height: usize, bytes: &[u8]) -> ImageData<'_> {
+        ImageData {
+            width,
+            height,
+            bytes: std::borrow::Cow::Borrowed(bytes),
         }
-        assert!(matches!(
-            read_clipboard_files(paths),
-            Err(ClipboardReadError::TooLarge(_))
-        ));
     }
 
     #[test]
-    fn regression_combined_files_and_headers_respect_transfer_limit() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths: Vec<_> = ["a", "b"]
-            .into_iter()
-            .map(|name| {
-                let path = dir.path().join(name);
-                std::fs::File::create(&path)
-                    .unwrap()
-                    .set_len((MAX_CLIPBOARD_TRANSFER_SIZE / 2) as u64)
-                    .unwrap();
-                path
-            })
-            .collect();
-        assert!(matches!(
-            read_clipboard_files(paths),
-            Err(ClipboardReadError::TooLarge(_))
-        ));
-    }
-
-    #[test]
-    fn regression_small_files_still_load_without_native_clipboard() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("test.txt");
-        std::fs::write(&path, b"test content").unwrap();
-        assert_eq!(
-            read_clipboard_files(vec![path]).unwrap(),
-            Some(ClipboardEvent::Files(vec![ClipboardFile {
-                name: "test.txt".into(),
-                data: b"test content".to_vec()
-            }]))
+    fn unchanged_image_encodes_once_and_changed_pixels_or_dimensions_reencode() {
+        let mut cache = ImageCache::default();
+        let mut calls = 0;
+        let pixels = [1u8; 16];
+        for _ in 0..120 {
+            cache.encode_with(image(2, 2, &pixels), |_, _, _| {
+                calls += 1;
+                Some(vec![1])
+            });
+        }
+        assert_eq!(calls, 1);
+        for data in [image(1, 4, &pixels), image(2, 2, &[2u8; 16])] {
+            cache.encode_with(data, |_, _, _| {
+                calls += 1;
+                Some(vec![2])
+            });
+        }
+        assert_eq!(calls, 3);
+        cache.0 = None; // discarded samples / text / unsupported content invalidate it
+        assert!(
+            cache
+                .encode_with(image(2, 2, &[2u8; 16]), |_, _, _| Some(vec![3]))
+                .is_some()
         );
     }
 
     #[test]
-    fn regression_oversized_selection_is_not_reloaded_each_poll() {
-        let recorder = ClipboardSigRecorder {
-            last_sig: Arc::new(Mutex::new(None)),
-            last_change: Arc::new(Mutex::new(None)),
-        };
-        recorder.capture_change(
-            ContentSig::Files(vec!["large.zip".into()]),
-            |_| {
-                Err(ClipboardReadError::TooLarge(
-                    MAX_CLIPBOARD_TRANSFER_SIZE as u64 + 1,
-                ))
-            },
-            |_| panic!("oversized content must not be sent"),
+    fn invalid_or_failed_encoding_is_not_cached() {
+        let mut cache = ImageCache::default();
+        assert!(
+            cache
+                .encode_with(image(2, 2, &[1]), |_, _, _| panic!("invalid buffer"))
+                .is_none()
         );
-        *recorder.last_change.lock().unwrap() = None;
-        recorder.capture_change(
-            ContentSig::Files(vec!["large.zip".into()]),
-            |_| panic!("same rejected selection must not be read again"),
-            |_| panic!("must not send"),
+        assert!(
+            cache
+                .encode_with(image(1, 1, &[1; 4]), |_, _, _| None)
+                .is_none()
         );
-        let mut sent = false;
-        recorder.capture_change(
-            ContentSig::Text("next".into()),
-            |_| Ok(Some(ClipboardEvent::Text("next".into()))),
-            |_| sent = true,
+        assert!(
+            cache
+                .encode_with(image(1, 1, &[1; 4]), |_, _, _| Some(vec![1]))
+                .is_some()
         );
-        assert!(sent);
     }
 
     #[test]
-    fn regression_full_queue_does_not_hold_clipboard_state() {
-        let recorder = ClipboardSigRecorder {
-            last_sig: Arc::new(Mutex::new(None)),
-            last_change: Arc::new(Mutex::new(None)),
-        };
-        // A full queue reproduces the consumer falling behind. The test drains
-        // it before asserting, so even the broken version cannot hang the suite.
-        let (tx, mut rx) = mpsc::channel(1);
-        tx.blocking_send(CaptureEvent::Input(Event::Clipboard(ClipboardEvent::Text(
-            "queued".into(),
-        ))))
-        .unwrap();
-        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
-        let worker_recorder = recorder.clone();
-        let worker = std::thread::spawn(move || {
-            worker_recorder.capture_change(
-                ContentSig::Text("next".into()),
-                |_| Ok(Some(ClipboardEvent::Text("next".into()))),
-                |event| {
-                    entered_tx.send(()).unwrap();
-                    tx.blocking_send(event).unwrap();
-                },
+    #[ignore = "manual release performance measurement"]
+    fn measure_static_4k_image_processing() {
+        // Synthetic screenshot-like RGBA; does not measure platform read cost.
+        let (width, height) = (3840, 2160);
+        let mut pixels = vec![0u8; width * height * 4];
+        for (index, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let x = index % width;
+            let y = index / width;
+            pixel.copy_from_slice(&[(x / 16) as u8, (y / 16) as u8, ((x + y) / 32) as u8, 255]);
+        }
+        let baseline = Instant::now();
+        for _ in 0..3 {
+            std::hint::black_box(
+                encode_image_rgba(width as u32, height as u32, std::hint::black_box(&pixels))
+                    .unwrap(),
             );
-        });
-        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        let signature_available = recorder.last_sig.try_lock().is_ok();
-        let timestamp_available = recorder.last_change.try_lock().is_ok();
-        rx.blocking_recv().unwrap();
-        worker.join().unwrap();
-        rx.blocking_recv().unwrap();
-        assert!(
-            signature_available && timestamp_available,
-            "a full clipboard queue holds the state needed by remote clipboard updates"
-        );
-    }
-
-    #[test]
-    fn unchanged_image_has_stable_signature() {
-        let pixels = [20, 40, 60, 255, 80, 100, 120, 255];
-        let expected = image_sig(2, 1, &pixels);
-        for _ in 0..32 {
-            assert_eq!(image_sig(2, 1, &pixels), expected);
         }
-        assert_ne!(image_sig(1, 2, &pixels), expected);
-        let mut changed = pixels;
-        changed[0] += 1;
-        assert_ne!(image_sig(2, 1, &changed), expected);
+        let baseline_ns = baseline.elapsed().as_nanos() / 3;
+        let mut cache = ImageCache::default();
+        cache
+            .encode_with(image(width, height, &pixels), encode_image_rgba)
+            .unwrap();
+        let optimized = Instant::now();
+        for _ in 0..120 {
+            assert!(
+                std::hint::black_box(&mut cache)
+                    .encode_with(
+                        image(width, height, std::hint::black_box(&pixels)),
+                        |_, _, _| panic!("unchanged image encoded")
+                    )
+                    .is_none()
+            );
+        }
+        let optimized_ns = optimized.elapsed().as_nanos() / 120;
+        println!(
+            "4K synthetic baseline PNG ns/poll={baseline_ns}; cached pixel comparison ns/poll={optimized_ns}; unchanged polls=120; repeat encodes=0"
+        );
+    }
+
+    #[tokio::test]
+    async fn dropping_monitor_stops_poll_task() {
+        let monitor = ClipboardMonitor::new().unwrap();
+        let task = monitor.task.abort_handle();
+        drop(monitor);
+        tokio::task::yield_now().await;
+        assert!(task.is_finished());
+    }
+
+    fn feedback() -> ClipboardFeedback {
+        ClipboardFeedback {
+            selection: Arc::new(Mutex::new(Selection::default())),
+            last_content: Arc::new(Mutex::new(Some(ClipboardEvent::Text("local".into())))),
+            last_change: Arc::new(Mutex::new(None)),
+            remote_write: Arc::new(AtomicUsize::new(0)),
+            write_revision: Arc::new(AtomicU64::new(0)),
+            refresh_local: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn queued(text: &str, revision: u64) -> QueuedClipboard {
+        QueuedClipboard {
+            event: CaptureEvent::Input(Event::Clipboard(ClipboardEvent::Text(text.into()))),
+            revision,
+        }
+    }
+
+    fn monitor_fixture() -> ClipboardMonitor {
+        let feedback = feedback();
+        let (tx, rx) = mpsc::channel(16);
+        ClipboardMonitor {
+            selection: feedback.selection,
+            refresh_tx: mpsc::unbounded_channel().0,
+            event_rx: rx,
+            _event_tx: tx,
+            task: tokio::spawn(std::future::pending()),
+            last_content: feedback.last_content,
+            last_change: feedback.last_change,
+            remote_write: feedback.remote_write,
+            write_revision: feedback.write_revision,
+            refresh_local: feedback.refresh_local,
+            enabled: Arc::new(Mutex::new(true)),
+        }
     }
 
     #[test]
-    fn received_image_matches_monitor_signature() {
-        let pixels = [20, 40, 60, 255, 80, 100, 120, 255];
-        let png = encode_image_rgba(2, 1, &pixels).expect("valid test image");
-        let event = ClipboardEvent::Image(png);
-        assert_eq!(sig_of(&event), image_sig(2, 1, &pixels));
-        let recorder = ClipboardSigRecorder {
-            last_sig: Arc::new(Mutex::new(None)),
-            last_change: Arc::new(Mutex::new(None)),
+    fn streaming_capture_keeps_large_files_as_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large.zip");
+        let size = u32::MAX as u64 + 123;
+        std::fs::File::create(&path).unwrap().set_len(size).unwrap();
+        let Some(ClipboardEvent::Files(files)) = read_clipboard_files(vec![path.clone()]) else {
+            panic!("expected files")
         };
-        recorder.update(&event);
-        assert_eq!(
-            *recorder.last_sig.lock().unwrap(),
-            Some(image_sig(2, 1, &pixels))
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, path);
+        assert_eq!(files[0].size, size);
+    }
+
+    #[test]
+    fn streaming_refresh_is_not_a_second_copy() {
+        let feedback = feedback();
+        let event = ClipboardEvent::Files(vec![ClipboardFile {
+            name: "report.pdf".into(),
+            path: "report.pdf".into(),
+            size: 1024,
+            modified_ns: 1,
+        }]);
+        let enabled = Mutex::new(true);
+        let mut reader = ClipboardReader {
+            refreshing: true,
+            sequence: 1,
+            ..Default::default()
+        };
+        let observe = |r: &mut ClipboardReader| {
+            feedback
+                .publish_sample(&enabled, r, 0, event.clone())
+                .is_some()
+        };
+        assert!(observe(&mut reader));
+        assert!(!observe(&mut reader));
+        reader.sequence += 1;
+        assert!(observe(&mut reader));
+        feedback.update(&event);
+        reader.sequence = native_sequence();
+        let revision = feedback.write_revision.load(Ordering::SeqCst);
+        assert!(
+            feedback
+                .publish_sample(&enabled, &mut reader, revision, event)
+                .is_none()
         );
     }
 
-    /// Regression: a failed share used to clear the signature every
-    /// time, so the very next poll re-emitted the same content —
-    /// an unreachable peer produced a send + an error toast per 500ms
-    /// tick forever. mark_share_failed must both forget the signature
-    /// (retry on re-copy works) and record it for suppression.
-    #[tokio::test(flavor = "current_thread")]
-    async fn mark_share_failed_records_signature_for_suppression() {
-        let monitor = ClipboardMonitor {
-            event_rx: mpsc::channel(1).1,
-            _event_tx: mpsc::channel(1).0,
-            recorder: ClipboardSigRecorder {
-                last_sig: Arc::new(Mutex::new(Some(ContentSig::Text("x".into())))),
-                last_change: Arc::new(Mutex::new(None)),
-            },
-            failed_sig: Arc::new(Mutex::new(None)),
-            enabled: Arc::new(Mutex::new(true)),
-            task: std::thread::spawn(|| {}),
-        };
-        monitor.mark_share_failed();
-        assert!(monitor.recorder.last_sig.lock().unwrap().is_none());
-        let failed = monitor.failed_sig.lock().unwrap();
+    #[tokio::test]
+    async fn queued_local_samples_do_not_survive_remote_writes_or_cache_updates() {
+        let mut monitor = monitor_fixture();
+        monitor
+            ._event_tx
+            .send(queued("old local", 0))
+            .await
+            .unwrap();
+        monitor
+            .feedback()
+            .begin_write()
+            .finish(Some(ClipboardEvent::Text("remote".into())));
+        let current = monitor.write_revision.load(Ordering::SeqCst);
+        monitor
+            ._event_tx
+            .send(queued("new local", current))
+            .await
+            .unwrap();
         assert!(
-            matches!(failed.as_ref(), Some((ContentSig::Text(t), _)) if t == "x"),
-            "failed signature must be recorded for retry suppression"
+            matches!(monitor.recv().await, Some(CaptureEvent::Input(Event::Clipboard(ClipboardEvent::Text(text)))) if text == "new local")
         );
-        // a second failure refreshes the suppression window
-        drop(failed);
-        *monitor.recorder.last_sig.lock().unwrap() = Some(ContentSig::Text("y".into()));
-        monitor.mark_share_failed();
-        let failed = monitor.failed_sig.lock().unwrap();
-        assert!(matches!(failed.as_ref(), Some((ContentSig::Text(t), _)) if t == "y"));
+        monitor
+            ._event_tx
+            .send(queued("before cache update", current))
+            .await
+            .unwrap();
+        monitor.update_last_content(ClipboardEvent::Text("updated remote".into()));
+        monitor
+            ._event_tx
+            .send(queued(
+                "after cache update",
+                monitor.write_revision.load(Ordering::SeqCst),
+            ))
+            .await
+            .unwrap();
+        assert!(
+            matches!(monitor.recv().await, Some(CaptureEvent::Input(Event::Clipboard(ClipboardEvent::Text(text)))) if text == "after cache update")
+        );
+    }
+
+    #[tokio::test]
+    async fn disable_and_reenable_discard_queued_samples_and_allow_a_fresh_snapshot() {
+        let mut monitor = monitor_fixture();
+        monitor
+            ._event_tx
+            .send(queued("before disable", 0))
+            .await
+            .unwrap();
+        monitor.disable();
+        monitor
+            ._event_tx
+            .send(queued(
+                "while disabled",
+                monitor.write_revision.load(Ordering::SeqCst),
+            ))
+            .await
+            .unwrap();
+        monitor.enable();
+        assert!(monitor.last_content.lock().unwrap().is_none());
+        assert!(monitor.last_change.lock().unwrap().is_none());
+        let current = monitor.write_revision.load(Ordering::SeqCst);
+        monitor
+            ._event_tx
+            .send(queued("fresh", current))
+            .await
+            .unwrap();
+        assert!(
+            matches!(monitor.recv().await, Some(CaptureEvent::Input(Event::Clipboard(ClipboardEvent::Text(text)))) if text == "fresh")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_blocked_producer_keeps_its_original_revision_when_queue_space_returns() {
+        let mut monitor = monitor_fixture();
+        for _ in 0..16 {
+            monitor._event_tx.try_send(queued("old", 0)).unwrap();
+        }
+        let tx = monitor._event_tx.clone();
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let feedback = monitor.feedback();
+        let enabled = monitor.enabled.clone();
+        let blocked = spawn_blocking(move || {
+            let mut reader = ClipboardReader::default();
+            reader.begin_sample(0, false);
+            let event = feedback
+                .publish_sample(
+                    &enabled,
+                    &mut reader,
+                    0,
+                    ClipboardEvent::Text("late old".into()),
+                )
+                .unwrap();
+            started.send(()).unwrap();
+            tx.blocking_send(event).unwrap();
+        });
+        ready.await.unwrap();
+        monitor
+            .feedback()
+            .begin_write()
+            .finish(Some(ClipboardEvent::Text("remote".into())));
+        let tx = monitor._event_tx.clone();
+        let current = monitor.write_revision.load(Ordering::SeqCst);
+        let event = tokio::time::timeout(Duration::from_secs(1), async {
+            let (event, sent) = tokio::join!(monitor.recv(), tx.send(queued("fresh", current)));
+            sent.unwrap();
+            event
+        })
+        .await
+        .unwrap();
+        assert!(
+            matches!(event, Some(CaptureEvent::Input(Event::Clipboard(ClipboardEvent::Text(text)))) if text == "fresh")
+        );
+        blocked.await.unwrap();
+        // Whether the old blocked producer acquired capacity before or after
+        // the fresh event, it can never be delivered as the next clipboard.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), monitor.recv())
+                .await
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn image_cache_survives_successful_writes_but_reencodes_after_refresh() {
+        let mut reader = ClipboardReader::default();
+        let pixels = [1u8; 16];
+        let mut calls = 0;
+        for _ in 0..120 {
+            reader.begin_sample(0, false);
+            reader.images.encode_with(image(2, 2, &pixels), |_, _, _| {
+                calls += 1;
+                Some(vec![1])
+            });
+        }
+        assert_eq!(calls, 1);
+        // Successful remote writes retain raw pixels: identical images must
+        // not incur a new PNG encode just because the queue revision changed.
+        reader.begin_sample(2, false);
+        assert!(
+            reader
+                .images
+                .encode_with(image(2, 2, &pixels), |_, _, _| panic!(
+                    "unchanged successful write encoded"
+                ))
+                .is_none()
+        );
+        reader.begin_sample(4, true);
+        assert!(
+            reader
+                .images
+                .encode_with(image(2, 2, &pixels), |_, _, _| {
+                    calls += 1;
+                    Some(vec![1])
+                })
+                .is_some()
+        );
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn failed_write_resamples_unchanged_local_content_without_losing_refresh_to_old_sample() {
+        let feedback = feedback();
+        let enabled = Mutex::new(true);
+        let mut reader = ClipboardReader::default();
+        let old_revision = feedback.write_revision.load(Ordering::SeqCst);
+        feedback.clone().begin_write().finish(None);
+        let current = feedback.write_revision.load(Ordering::SeqCst);
+        assert!(
+            feedback
+                .publish_sample(
+                    &enabled,
+                    &mut reader,
+                    old_revision,
+                    ClipboardEvent::Text("local".into())
+                )
+                .is_none()
+        );
+        assert_eq!(feedback.refresh_local.load(Ordering::SeqCst), current);
+        assert!(
+            feedback
+                .publish_sample(
+                    &enabled,
+                    &mut reader,
+                    current,
+                    ClipboardEvent::Text("local".into())
+                )
+                .is_some()
+        );
+        assert_eq!(feedback.refresh_local.load(Ordering::SeqCst), 0);
+        assert!(
+            feedback
+                .publish_sample(
+                    &enabled,
+                    &mut reader,
+                    current,
+                    ClipboardEvent::Text("local".into())
+                )
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn one_completed_lease_cannot_resume_sampling_while_another_request_is_pending() {
+        let feedback = feedback();
+        let first = feedback.clone().begin_write();
+        let pending = feedback.clone().begin_write();
+        first.finish(Some(ClipboardEvent::Text("first remote".into())));
+        assert!(feedback.is_writing());
+        // Exclude the debounce as an alternative reason for suppressing this sample.
+        *feedback.last_change.lock().unwrap() = None;
+        let mut reader = ClipboardReader::default();
+        assert!(
+            feedback
+                .publish_sample(
+                    &Mutex::new(true),
+                    &mut reader,
+                    feedback.write_revision.load(Ordering::SeqCst),
+                    ClipboardEvent::Text("intermediate local".into())
+                )
+                .is_none()
+        );
+        pending.finish(Some(ClipboardEvent::Text("latest remote".into())));
+        assert!(!feedback.is_writing());
+        assert_eq!(
+            *feedback.last_content.lock().unwrap(),
+            Some(ClipboardEvent::Text("latest remote".into()))
+        );
+    }
+
+    #[test]
+    fn successful_remote_write_commits_cache_before_resuming_monitor() {
+        let feedback = feedback();
+        let guard = feedback.clone().begin_write();
+        assert!(feedback.is_writing());
+        let read_revision = feedback.write_revision.load(Ordering::SeqCst);
+        guard.finish(Some(ClipboardEvent::Text("remote".into())));
+        assert!(!feedback.is_writing());
+        assert_eq!(
+            *feedback.last_content.lock().unwrap(),
+            Some(ClipboardEvent::Text("remote".into()))
+        );
+        assert!(feedback.last_change.lock().unwrap().is_some());
+        assert_eq!(feedback.refresh_local.load(Ordering::SeqCst), 0);
+        assert_ne!(
+            read_revision,
+            feedback.write_revision.load(Ordering::SeqCst)
+        );
+    }
+
+    #[test]
+    fn failed_or_dropped_write_preserves_cache_and_resumes_monitor() {
+        let feedback = feedback();
+        feedback.clone().begin_write().finish(None);
+        assert_eq!(
+            *feedback.last_content.lock().unwrap(),
+            Some(ClipboardEvent::Text("local".into()))
+        );
+        assert!(!feedback.is_writing());
+        let refresh = feedback.refresh_local.load(Ordering::SeqCst);
+        assert_ne!(refresh, 0);
+        assert_eq!(refresh, feedback.write_revision.load(Ordering::SeqCst));
+        drop(feedback.clone().begin_write());
+        assert!(!feedback.is_writing());
+        assert!(feedback.last_change.lock().unwrap().is_none());
+        assert_ne!(feedback.refresh_local.load(Ordering::SeqCst), refresh);
     }
 }

@@ -1,8 +1,8 @@
-# Lan Mouse — Simplified Chinese translation
+# Mouskip — Simplified Chinese translation
 msgid ""
 msgstr ""
-"Project-Id-Version: lan-mouse 0.11.0\n"
-"Report-Msgid-Bugs-To: https://github.com/lucgray/lan-mouse/issues\n"
+"Project-Id-Version: mouskip 0.11.0\n"
+"Report-Msgid-Bugs-To: https://github.com/lucgray/mouskip/issues\n"
 "POT-Creation-Date: 2026-10-01 00:00+0000\n"
 "PO-Revision-Date: 2026-10-01 00:00+0000\n"
 "Last-Translator: \n"
@@ -22,15 +22,15 @@ msgid "_Close window"
 msgstr "关闭窗口(_C)"
 
 #. resources/window.ui
-msgid "Lan Mouse"
-msgstr "Lan Mouse"
+msgid "Mouskip"
+msgstr "Mouskip"
 
 #. resources/window.ui
 msgid "Transferring…"
 msgstr "传输中…"
 
 #. resources/window.ui
-msgid "easily use your mouse and keyboard on multiple computers"
+msgid "Share your mouse and keyboard across computers"
 msgstr "在多台电脑间共享你的鼠标和键盘"
 
 #. resources/window.ui
@@ -142,8 +142,8 @@ msgid "Language"
 msgstr "语言"
 
 #. resources/settings_window.ui
-msgid "Restart Lan Mouse to apply"
-msgstr "重启 Lan Mouse 后生效"
+msgid "Restart Mouskip to apply"
+msgstr "重启 Mouskip 后生效"
 
 #. resources/settings_window.ui
 msgid "Sharing"
@@ -224,10 +224,9 @@ msgstr "高级"
 #. resources/settings_window.ui
 msgid ""
 "key remapping and enter/release binds are configured in config.toml — "
-"restart Lan Mouse to apply"
+"restart Mouskip to apply"
 msgstr ""
-"键位重映射和进入/释放快捷键在 config.toml 中配置——修改后重启 Lan "
-"Mouse 生效"
+"键位重映射和进入/释放快捷键在 config.toml 中配置——修改后重启 Mouskip 生效"
 
 #. resources/settings_window.ui
 msgid "About"
@@ -332,3 +331,93 @@ msgstr "系统通知"
 #. settings_window.ui — notification mode options
 msgid "Banner and system notifications"
 msgstr "横幅和系统通知"
+
+msgid "Clear finished"
+msgstr "清除已结束记录"
+
+msgid "{count} files"
+msgstr "{count} 个文件"
+
+msgid "File transfers · waiting {count}"
+msgstr "文件传输 · 等待 {count} 项"
+
+msgid "Waiting for device switch"
+msgstr "等待切换电脑"
+
+msgid "Queued · current transfer continues"
+msgstr "排队中 · 当前传输继续"
+
+msgid "Connecting · checking existing files"
+msgstr "正在连接并检查已有文件"
+
+msgid "Receiving"
+msgstr "正在接收"
+
+msgid "Sending"
+msgstr "正在发送"
+
+msgid "Verifying files and preparing clipboard"
+msgstr "正在校验文件并准备剪贴板"
+
+msgid "Existing files reused · ready to paste"
+msgstr "已复用原文件 · 可以粘贴"
+
+msgid "Complete · ready to paste"
+msgstr "已完成 · 可以粘贴"
+
+msgid "Files saved · newer clipboard preserved"
+msgstr "文件已保存 · 保留了较新的剪贴板"
+
+msgid "Transfer failed"
+msgstr "传输失败"
+
+msgid "Cancelled"
+msgstr "已取消"
+
+msgid "Connecting to service"
+msgstr "正在连接服务"
+
+msgid "Waiting for the service to become available"
+msgstr "正在等待服务就绪"
+
+msgid "Synchronizing service state"
+msgstr "正在同步服务状态"
+
+msgid "Waiting for current settings"
+msgstr "正在等待服务返回当前设置"
+
+msgid "Service disconnected — reconnecting"
+msgstr "服务已断开，正在重新连接"
+
+msgid "Service disconnected"
+msgstr "服务已断开"
+
+msgid "Service connection stopped"
+msgstr "服务连接已停止"
+
+msgid "IPC worker stopped. Relaunch the frontend to reconnect."
+msgstr "通信线程已停止。请重新打开应用以恢复连接。"
+
+msgid "Service disconnected. Please wait for reconnection."
+msgstr "服务已断开，请等待重新连接。"
+
+msgid "Service request queue is busy. Please try again."
+msgstr "服务请求队列已满，请稍后重试。"
+
+msgid "Service unavailable"
+msgstr "服务不可用"
+
+msgid "Service sync request timed out"
+msgstr "同步服务状态超时"
+
+msgid "Service request timed out"
+msgstr "服务请求超时"
+
+msgid "Service connection closed"
+msgstr "服务连接已关闭"
+
+msgid "connection timed out"
+msgstr "连接超时"
+
+msgid "Enter a SHA-256 fingerprint: 32 hexadecimal byte pairs separated by colons, or 64 hexadecimal digits"
+msgstr "请输入 SHA-256 指纹：用冒号分隔的 32 组双位十六进制数，或连续的 64 位十六进制数"

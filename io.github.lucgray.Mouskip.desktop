@@ -1,0 +1,14 @@
+[Desktop Entry]
+Categories=Utility;
+Comment[en_US]=Mouse & Keyboard sharing via LAN
+Comment=Mouse & Keyboard sharing via LAN
+Comment[zh_CN]=通过局域网共享鼠标和键盘
+Comment[de_DE]=Maus- und Tastaturfreigabe über LAN
+Exec=lan-mouse
+Icon=io.github.lucgray.Mouskip
+Name[en_US]=Mouskip
+Name=Mouskip
+Name[zh_CN]=跳鼠
+StartupNotify=true
+Terminal=false
+Type=Application

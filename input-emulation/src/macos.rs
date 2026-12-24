@@ -22,9 +22,8 @@ use std::collections::HashSet;
 use std::ffi::c_void;
 use std::ptr;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::{sync::Notify, task::JoinHandle};
+use tokio::task::JoinHandle;
 
 use super::error::MacOSEmulationCreationError;
 
@@ -55,8 +54,6 @@ pub(crate) struct MacOSEmulation {
     button_click_state: i64,
     /// current modifier state
     modifier_state: Rc<Cell<XMods>>,
-    /// notify to cancel key repeats
-    notify_repeat_task: Arc<Notify>,
     /// key-repeat timing (initial delay + interval between repeats)
     options: EmulationOptions,
 }
@@ -94,6 +91,12 @@ fn cg_mouse_button_number(button: u32) -> Option<i64> {
 
 unsafe impl Send for MacOSEmulation {}
 
+impl Drop for MacOSEmulation {
+    fn drop(&mut self) {
+        self.stop_repeating();
+    }
+}
+
 impl MacOSEmulation {
     pub(crate) fn new(options: EmulationOptions) -> Result<Self, MacOSEmulationCreationError> {
         request_macos_emulation_permissions()?;
@@ -108,7 +111,6 @@ impl MacOSEmulation {
             previous_button_click: None,
             button_click_state: 0,
             repeat_task: None,
-            notify_repeat_task: Arc::new(Notify::new()),
             modifier_state: Rc::new(Cell::new(XMods::empty())),
             options,
         })
@@ -130,29 +132,20 @@ impl MacOSEmulation {
         key_event(self.event_source.clone(), key, 1, self.modifier_state.get());
         // repeat task
         let event_source = self.event_source.clone();
-        let notify = self.notify_repeat_task.clone();
         let modifiers = self.modifier_state.clone();
         let repeat_delay = self.options.key_repeat_delay;
         let repeat_interval = self.options.key_repeat_interval;
         let repeat_task = tokio::task::spawn_local(async move {
-            let stop = tokio::select! {
-                _ = tokio::time::sleep(repeat_delay) => false,
-                _ = notify.notified() => true,
-            };
-            if !stop {
-                loop {
-                    key_event(event_source.clone(), key, 1, modifiers.get());
-                    tokio::select! {
-                        _ = tokio::time::sleep(repeat_interval) => {},
-                        _ = notify.notified() => break,
-                    }
-                }
-            }
             // The corresponding key-up is posted by the consume() loop when
             // the real release event arrives — never here. Emitting it on
             // task cancellation would release the key early whenever a
             // *different* key took over the repeat slot while this one is
             // still held.
+            tokio::time::sleep(repeat_delay).await;
+            loop {
+                key_event(event_source.clone(), key, 1, modifiers.get());
+                tokio::time::sleep(repeat_interval).await;
+            }
         });
         self.repeat_task = Some(repeat_task);
         self.repeating_key = Some(key);
@@ -162,7 +155,8 @@ impl MacOSEmulation {
     /// release is signalled by its own `state: 0` event.
     async fn stop_repeat_task(&mut self) {
         if let Some(task) = self.repeat_task.take() {
-            self.notify_repeat_task.notify_waiters();
+            // Abort is persistent even before the task registers a waiter.
+            task.abort();
             let _ = task.await;
         }
         self.repeating_key = None;
@@ -358,6 +352,12 @@ fn is_arrow_key(key: u16) -> bool {
     )
 }
 
+/// Mac virtual key codes for F1 through F20.
+const MAC_FUNCTION_KEYS: [u16; 20] = [
+    0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, // F1-F10
+    0x67, 0x6F, 0x69, 0x6B, 0x71, 0x6A, 0x40, 0x4F, 0x50, 0x5A, // F11-F20
+];
+
 fn new_key_event(
     event_source: CGEventSource,
     key: u16,
@@ -372,6 +372,8 @@ fn new_key_event(
     // arrow chords fall through to the focused app.
     if is_arrow_key(key) {
         flags |= CGEventFlags::CGEventFlagNumericPad | CGEventFlags::CGEventFlagSecondaryFn;
+    } else if MAC_FUNCTION_KEYS.contains(&key) {
+        flags |= CGEventFlags::CGEventFlagSecondaryFn;
     }
     event.set_flags(flags);
     event.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, LAN_MOUSE_EVENT_MARKER);
@@ -633,6 +635,12 @@ fn clamp_to_screen_space(
 
 #[async_trait]
 impl Emulation for MacOSEmulation {
+    fn stop_repeating(&mut self) {
+        if let Some(task) = self.repeat_task.take() {
+            task.abort();
+        }
+        self.repeating_key = None;
+    }
     async fn consume(
         &mut self,
         event: Event,
@@ -970,7 +978,9 @@ impl Emulation for MacOSEmulation {
 
     async fn destroy(&mut self, _handle: EmulationHandle) {}
 
-    async fn terminate(&mut self) {}
+    async fn terminate(&mut self) {
+        self.stop_repeating();
+    }
 
     fn set_key_repeat(&mut self, delay: Duration, interval: Duration) {
         self.options.key_repeat_delay = delay;
@@ -1086,6 +1096,16 @@ bitflags! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_function_keys_without_arrow_keys() {
+        for key in [0x7A, 0x6F, 0x69, 0x71, 0x5A] {
+            assert!(MAC_FUNCTION_KEYS.contains(&key));
+        }
+        for key in [0x00, 0x24, 0x35, 0x7B, 0x7E] {
+            assert!(!MAC_FUNCTION_KEYS.contains(&key));
+        }
+    }
 
     #[test]
     fn recognizes_only_linux_hangul_key() {

@@ -451,6 +451,7 @@ mod tests {
     fn bind_then_dgettext_translates() {
         let root = std::env::temp_dir().join(format!("intl-test-{}", std::process::id()));
         write_mo(&root, "lan-mouse", "zh_CN");
+        let original = std::env::var_os("LANGUAGE");
         std::env::set_var("LANGUAGE", "zh_CN");
         let domain = CString::new("lan-mouse").unwrap();
         let dir = CString::new(root.to_string_lossy().into_owned()).unwrap();
@@ -460,16 +461,17 @@ mod tests {
             let out = g_libintl_dgettext(domain.as_ptr(), msgid.as_ptr());
             assert_eq!(CStr::from_ptr(out).to_str().unwrap(), "连接");
         }
-        std::env::remove_var("LANGUAGE");
+        match original {
+            Some(language) => std::env::set_var("LANGUAGE", language),
+            None => std::env::remove_var("LANGUAGE"),
+        }
     }
 
     #[test]
     fn untranslated_returns_msgid() {
-        std::env::set_var("LANGUAGE", "zh_CN");
         let domain = CString::new("no-such-domain").unwrap();
         let msgid = CString::new("abc").unwrap();
         let out = unsafe { g_libintl_dgettext(domain.as_ptr(), msgid.as_ptr()) };
         assert_eq!(unsafe { CStr::from_ptr(out) }.to_str().unwrap(), "abc");
-        std::env::remove_var("LANGUAGE");
     }
 }

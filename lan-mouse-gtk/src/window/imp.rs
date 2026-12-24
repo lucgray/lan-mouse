@@ -8,13 +8,14 @@ use gtk::{
     Button, CompositeTemplate, Entry, Image, Label, ListBox, ProgressBar, Revealer, gdk, gio, glib,
 };
 
-use lan_mouse_ipc::{DEFAULT_PORT, FrontendRequestWriter};
+use crate::daemon_client::DaemonClient;
+use lan_mouse_ipc::{DEFAULT_PORT, WindowIdentifier};
 
 use crate::authorization_window::AuthorizationWindow;
 use crate::settings_window::SettingsWindow;
 
 #[derive(CompositeTemplate, Default)]
-#[template(resource = "/de/feschber/LanMouse/window.ui")]
+#[template(resource = "/io/github/lucgray/Mouskip/window.ui")]
 pub struct Window {
     #[template_child]
     pub authorized_placeholder: TemplateChild<ActionRow>,
@@ -42,6 +43,7 @@ pub struct Window {
     pub transfer_label: TemplateChild<Label>,
     #[template_child]
     pub transfer_bar: TemplateChild<ProgressBar>,
+    pub file_transfers: RefCell<Option<crate::file_transfers::FileTransfers>>,
     #[template_child]
     pub capture_emulation_group: TemplateChild<PreferencesGroup>,
     #[template_child]
@@ -56,11 +58,21 @@ pub struct Window {
     pub authorized_list: TemplateChild<ListBox>,
     pub clients: RefCell<Option<gio::ListStore>>,
     pub authorized: RefCell<Option<gio::ListStore>>,
-    pub frontend_request_writer: RefCell<Option<FrontendRequestWriter>>,
+    pub(crate) daemon_client: RefCell<Option<DaemonClient>>,
+    pub daemon_generation: Cell<u64>,
+    pub daemon_ready: Cell<bool>,
+    pub window_identifier: RefCell<Option<WindowIdentifier>>,
+    #[template_child]
+    pub connection_row: TemplateChild<ActionRow>,
+    #[template_child]
+    pub service_controls: TemplateChild<gtk::Box>,
     pub port: Cell<u16>,
     pub capture_active: Cell<bool>,
     pub emulation_active: Cell<bool>,
     pub authorization_window: RefCell<Option<AuthorizationWindow>>,
+    pub fingerprint_window: RefCell<Option<crate::fingerprint_window::FingerprintWindow>>,
+    pub(super) authorization_queue: RefCell<super::authorization::AuthorizationQueue>,
+    pub authorization_next: RefCell<Option<glib::SourceId>>,
     pub settings_window: RefCell<Option<SettingsWindow>>,
     /// last settings state received from the daemon
     pub settings: RefCell<crate::settings_window::SettingsValues>,
@@ -176,14 +188,14 @@ impl Window {
                 log::info!("capture row clicked in relaunch-required state");
                 let Some(app) = self.obj().application() else {
                     log::error!("failed to relaunch: window has no application");
-                    self.obj().show_toast("Failed to relaunch Lan Mouse");
+                    self.obj().show_toast("Failed to relaunch Mouskip");
                     return;
                 };
                 match macos_privacy::relaunch_bundle() {
                     Ok(()) => app.quit(),
                     Err(error) => {
                         log::error!("failed to schedule app relaunch: {error}");
-                        self.obj().show_toast("Failed to relaunch Lan Mouse");
+                        self.obj().show_toast("Failed to relaunch Mouskip");
                     }
                 }
                 return;
@@ -212,6 +224,11 @@ impl Window {
 }
 
 impl ObjectImpl for Window {
+    fn dispose(&self) {
+        self.obj().clear_authorization_dialogs();
+        self.daemon_client.borrow_mut().take();
+    }
+
     fn constructed(&self) {
         if let Ok(hostname) = hostname::get() {
             self.hostname_label

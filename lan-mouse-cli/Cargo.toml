@@ -1,12 +1,13 @@
 [package]
 name = "lan-mouse-cli"
-description = "CLI Frontend for lan-mouse"
+description = "CLI frontend for Mouskip"
 version = "0.3.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/feschber/lan-mouse"
+repository = "https://github.com/lucgray/mouskip"
 
 [dependencies]
+mouskip-brand = { path = "../mouskip-brand", version = "0.1.0" }
 futures = "0.3.30"
 lan-mouse-ipc = { path = "../lan-mouse-ipc", version = "0.3.0" }
 clap = { version = "4.4.11", features = ["derive"] }

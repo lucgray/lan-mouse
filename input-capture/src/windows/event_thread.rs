@@ -2,11 +2,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ptr::addr_of_mut;
 
+use crate::hook_queue::HookSender;
 use std::default::Default;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use tokio::sync::mpsc::error::TrySendError;
 use windows::Win32::Foundation::{FALSE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     DEVMODEW, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICEW, ENUM_CURRENT_SETTINGS,
@@ -35,7 +35,6 @@ use input_event::{
     scancode::{self, Linux},
 };
 
-use super::event_queue::Sender;
 use super::{CaptureEvent, Position, display_util};
 use crate::enter_bind::EnterBindTracker;
 
@@ -46,9 +45,9 @@ pub(crate) struct EventThread {
 }
 
 impl EventThread {
-    pub(crate) fn new(event_tx: Sender, stopped: Arc<Mutex<Option<Position>>>) -> Self {
+    pub(crate) fn new(event_tx: HookSender) -> Self {
         let request_buffer = Default::default();
-        let (thread, thread_id) = start(event_tx, Arc::clone(&request_buffer), stopped);
+        let (thread, thread_id) = start(event_tx, Arc::clone(&request_buffer));
         Self {
             request_buffer,
             thread: Some(thread),
@@ -120,37 +119,31 @@ enum ThreadRequest {
     SetEnterBinds(HashMap<Position, Vec<scancode::Linux>>),
 }
 
-fn blocking_send_event(pos: Position, event: CaptureEvent) {
-    send_critical_event(pos, event);
-}
-
-fn send_critical_event(pos: Position, event: CaptureEvent) {
+fn send_event(pos: Position, event: CaptureEvent) -> bool {
     if let CaptureEvent::Input(ref input) = event {
         input_event::diagnostics::event(input_event::diagnostics::Stage::Native, pos, input);
     }
-    if let Err(error) = try_send_event(pos, event) {
-        input_event::diagnostics::control(
-            input_event::diagnostics::Stage::Native,
-            pos,
-            match &error {
-                TrySendError::Full(_) => input_event::diagnostics::Control::InputQueueFull,
-                TrySendError::Closed(_) => input_event::diagnostics::Control::InputQueueClosed,
-            },
-            0.0,
-        );
-        log::warn!("input forwarding stopped; returning local control: {error}");
-        STOPPED.with_borrow(|slot| {
-            *slot.as_ref().expect("stop notification").lock().unwrap() = Some(pos)
-        });
-        release_capture(None);
-    }
+    // Only this thread sends. The first rejection on an open queue latches overload.
+    let failure = EVENT_TX.with_borrow(|tx| {
+        let Some(tx) = tx.as_ref().filter(|tx| tx.available()) else {
+            return Some(input_event::diagnostics::Control::InputQueueClosed);
+        };
+        tx.send(pos, event)
+            .err()
+            .map(|()| input_event::diagnostics::Control::InputQueueFull)
+    });
+    let Some(failure) = failure else {
+        return true;
+    };
+    release_capture(None);
+    ENTER_BINDS.with_borrow_mut(|binds| binds.clear());
+    input_event::diagnostics::control(input_event::diagnostics::Stage::Native, pos, failure, 0.0);
+    log::warn!("input forwarding stopped at {pos}; returning local control: {failure:?}");
+    false
 }
 
-fn try_send_event(
-    pos: Position,
-    event: CaptureEvent,
-) -> Result<(), TrySendError<(Position, CaptureEvent)>> {
-    EVENT_TX.with_borrow_mut(|tx| tx.as_mut().unwrap().try_send((pos, event)))
+fn queue_available() -> bool {
+    EVENT_TX.with_borrow(|tx| tx.as_ref().is_some_and(HookSender::available))
 }
 
 thread_local! {
@@ -159,8 +152,7 @@ thread_local! {
     /// currently active client
     static ACTIVE_CLIENT: Cell<Option<Position>> = const { Cell::new(None) };
     /// input event channel
-    static EVENT_TX: RefCell<Option<Sender>> = const { RefCell::new(None) };
-    static STOPPED: RefCell<Option<Arc<Mutex<Option<Position>>>>> = const { RefCell::new(None) };
+    static EVENT_TX: RefCell<Option<HookSender>> = const { RefCell::new(None) };
     /// position of barrier entry
     static ENTRY_POINT: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
     /// previous mouse position
@@ -197,15 +189,14 @@ fn get_msg() -> Option<MSG> {
 }
 
 fn start(
-    event_tx: Sender,
+    event_tx: HookSender,
     request_buffer: Arc<Mutex<Vec<ThreadRequest>>>,
-    stopped: Arc<Mutex<Option<Position>>>,
 ) -> (thread::JoinHandle<()>, u32) {
     /* condition variable to wait for thead id */
     let thread_id = Arc::new((Condvar::new(), Mutex::new(None)));
     let thread_id_ = Arc::clone(&thread_id);
 
-    let msg_thread = thread::spawn(|| start_routine(thread_id_, event_tx, request_buffer, stopped));
+    let msg_thread = thread::spawn(|| start_routine(thread_id_, event_tx, request_buffer));
 
     /* wait for thread to set its id */
     let (cond, thread_id) = &*thread_id;
@@ -216,28 +207,25 @@ fn start(
     (msg_thread, thread_id.expect("thread id"))
 }
 
+/// Windows does not guarantee a message queue merely because a thread exists.
+/// Create it before publishing the id used by PostThreadMessageW.
+fn publish_thread_ready(ready: &Arc<(Condvar, Mutex<Option<u32>>)>) {
+    let mut msg = MSG::default();
+    unsafe {
+        let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE);
+    }
+    let (cnd, mtx) = &**ready;
+    *mtx.lock().unwrap() = Some(unsafe { GetCurrentThreadId() });
+    cnd.notify_one();
+}
+
 fn start_routine(
     ready: Arc<(Condvar, Mutex<Option<u32>>)>,
-    event_tx: Sender,
+    event_tx: HookSender,
     request_buffer: Arc<Mutex<Vec<ThreadRequest>>>,
-    stopped: Arc<Mutex<Option<Position>>>,
 ) {
     EVENT_TX.replace(Some(event_tx));
-    STOPPED.replace(Some(stopped));
-    /* force creation of the thread's message queue before publishing
-     * the id: PostThreadMessageW fails with ERROR_INVALID_THREAD_ID
-     * until the first message function runs */
-    unsafe {
-        let mut msg = std::mem::zeroed::<MSG>();
-        let _ = PeekMessageW(addr_of_mut!(msg), None, WM_USER, WM_USER, PM_NOREMOVE);
-    }
-    /* communicate thread id */
-    {
-        let (cnd, mtx) = &*ready;
-        let mut ready = mtx.lock().unwrap();
-        *ready = Some(unsafe { GetCurrentThreadId() });
-        cnd.notify_one();
-    }
+    publish_thread_ready(&ready);
 
     let mouse_proc: HOOKPROC = Some(mouse_proc);
     let kybrd_proc: HOOKPROC = Some(kybrd_proc);
@@ -325,6 +313,9 @@ fn start_routine(
 }
 
 fn check_client_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
+    if !queue_available() {
+        return false;
+    }
     if wparam.0 != WM_MOUSEMOVE as usize {
         return ACTIVE_CLIENT.get().is_some();
     }
@@ -373,8 +364,9 @@ fn check_client_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
     /* notify main thread */
     log::debug!("ENTERED @ {prev_pos:?} -> {curr_pos:?}");
     let active = ACTIVE_CLIENT.get().expect("active client");
-    blocking_send_event(active, CaptureEvent::Begin(t));
-    send_lock_state(active);
+    if send_event(active, CaptureEvent::Begin(t)) {
+        send_lock_state(active);
+    }
 
     ret
 }
@@ -403,7 +395,7 @@ fn send_lock_state(pos: Position) {
     if scroll != 0 {
         locked |= 1 << 5;
     }
-    blocking_send_event(
+    send_event(
         pos,
         CaptureEvent::Input(Event::Keyboard(KeyboardEvent::Modifiers {
             depressed: 0,
@@ -439,8 +431,9 @@ unsafe extern "system" fn mouse_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
         input_event::diagnostics::native_pointer(hook.time, GetTickCount());
     }
 
-    /* adjacent motion is coalesced in the consumer-visible queue */
-    send_pointer_event(pos, pointer_event);
+    if !send_event(pos, CaptureEvent::Input(Event::Pointer(pointer_event))) {
+        return CallNextHookEx(None, ncode, wparam, lparam);
+    }
 
     /* don't pass event to applications */
     LRESULT(1)
@@ -469,15 +462,16 @@ fn enter_via_bind(pos: Position) {
     let t = DISPLAYS.with_borrow(|(displays, _)| {
         display_util::cross_axis_position(displays, entry_point, entry_point, pos)
     });
-    blocking_send_event(pos, CaptureEvent::Begin(t));
-    send_lock_state(pos);
+    if send_event(pos, CaptureEvent::Begin(t)) {
+        send_lock_state(pos);
+    }
 }
 
 /// Feed a key event seen while no client is active into the
 /// enter-bind tracker, entering a client if one of the binds just
 /// completed. Returns whether the key was consumed.
 fn check_enter_bind(wparam: WPARAM, lparam: LPARAM) -> bool {
-    if ENTER_BINDS.with_borrow(|binds| binds.is_empty()) {
+    if !queue_available() || ENTER_BINDS.with_borrow(|binds| binds.is_empty()) {
         return false;
     }
     let Some(KeyboardEvent::Key { key, state, .. }) = to_key_event(wparam, lparam) else {
@@ -495,13 +489,7 @@ fn check_enter_bind(wparam: WPARAM, lparam: LPARAM) -> bool {
     enter_via_bind(pos);
     // The bind keys stay physically held — see EnterBindTracker::clear
     ENTER_BINDS.with_borrow_mut(|binds| binds.clear());
-    true
-}
-
-/// Enqueue input without waiting for channel capacity or network transmission.
-/// Adjacent motion is merged by the queue without passing buttons or keys.
-fn send_pointer_event(pos: Position, event: PointerEvent) {
-    send_critical_event(pos, CaptureEvent::Input(Event::Pointer(event)));
+    ACTIVE_CLIENT.get().is_some()
 }
 
 unsafe extern "system" fn kybrd_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -548,7 +536,9 @@ unsafe extern "system" fn kybrd_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
             key: Linux::KeyLeftCtrl as u32,
             state: 0,
         }));
-        send_critical_event(client, lctrl_up);
+        if !send_event(client, lctrl_up) {
+            return CallNextHookEx(None, ncode, wparam, lparam);
+        }
     } else if is_up && (vk == VK_LCONTROL || vk == VK_CONTROL) {
         LCTRL_FORWARDED.take();
         if FAKE_LCTRL.take() {
@@ -573,8 +563,9 @@ unsafe extern "system" fn kybrd_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
                 .contains(windows::Win32::UI::WindowsAndMessaging::LLKHF_INJECTED),
         );
     }
-
-    send_critical_event(client, CaptureEvent::Input(Event::Keyboard(key_event)));
+    if !send_event(client, CaptureEvent::Input(Event::Keyboard(key_event))) {
+        return CallNextHookEx(None, ncode, wparam, lparam);
+    }
 
     /* don't pass event to applications */
     LRESULT(1)
@@ -830,18 +821,55 @@ mod overload_tests {
 
     #[test]
     fn full_critical_queue_releases_local_input_and_notifies_consumer() {
-        let (tx, mut rx) = super::super::event_queue::channel(1);
-        tx.try_send((Position::Right, CaptureEvent::Begin(0.5)))
-            .unwrap();
-        let stopped = Arc::new(Mutex::new(None));
+        let (tx, rx) = super::super::event_queue::channel();
         EVENT_TX.replace(Some(tx));
-        STOPPED.replace(Some(stopped.clone()));
         ACTIVE_CLIENT.set(Some(Position::Right));
-        send_critical_event(Position::Right, CaptureEvent::Begin(0.5));
+        LCTRL_FORWARDED.set(Some(42));
+        FAKE_LCTRL.set(true);
+        while send_event(Position::Right, CaptureEvent::Begin(0.5)) {}
         assert_eq!(ACTIVE_CLIENT.get(), None);
-        assert_eq!(*stopped.lock().unwrap(), Some(Position::Right));
-        assert!(rx.try_recv().is_ok());
+        assert_eq!(LCTRL_FORWARDED.get(), None);
+        assert!(!FAKE_LCTRL.get());
+        assert!(!queue_available());
+        assert!(rx.failed());
         EVENT_TX.take();
-        STOPPED.take();
+    }
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::*;
+    use std::time::Duration;
+    use windows::Win32::UI::WindowsAndMessaging::PM_REMOVE;
+
+    #[test]
+    fn ready_thread_accepts_first_message_before_other_windows_calls() {
+        let ready = Arc::new((Condvar::new(), Mutex::new(None)));
+        let worker_ready = ready.clone();
+        let (posted_tx, posted_rx) = std::sync::mpsc::channel();
+        let worker = thread::spawn(move || {
+            publish_thread_ready(&worker_ready);
+            // Do not let PeekMessage in the test itself create the queue
+            // before the caller attempts the first post.
+            posted_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            let mut msg = MSG::default();
+            let received = unsafe { PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_REMOVE) };
+            received
+                .as_bool()
+                .then_some((msg.message, msg.wParam.0, msg.lParam.0))
+        });
+        let (condvar, id) = &*ready;
+        let (id, timeout) = condvar
+            .wait_timeout_while(id.lock().unwrap(), Duration::from_secs(2), |id| {
+                id.is_none()
+            })
+            .unwrap();
+        assert!(!timeout.timed_out());
+        let id = id.unwrap();
+        let posted = unsafe { PostThreadMessageW(id, WM_USER, WPARAM(1234), LPARAM(5678)) };
+        posted_tx.send(()).unwrap();
+        let received = worker.join().unwrap();
+        posted.expect("ready thread must already have a message queue");
+        assert_eq!(received, Some((WM_USER, 1234, 5678)));
     }
 }

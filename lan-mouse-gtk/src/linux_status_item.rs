@@ -14,12 +14,11 @@ use gtk::{gdk_pixbuf, gio, glib, glib::clone};
 use ksni::blocking::TrayMethods;
 
 use crate::window::Window;
+use mouskip_brand as brand;
 
 /// Sizes (px) the tray icon pixmap is pre-rendered at. SNI hosts pick
 /// the closest size; 24 covers common panels, 48 hidpi ones.
 const ICON_SIZES: [i32; 2] = [24, 48];
-
-const APP_ICON_RESOURCE: &str = "/de/feschber/LanMouse/icons/de.feschber.LanMouse.svg";
 
 enum TrayEvent {
     Open,
@@ -39,6 +38,7 @@ thread_local! {
 struct LanMouseTray {
     tx: async_channel::Sender<TrayEvent>,
     icons: Vec<ksni::Icon>,
+    status: String,
 }
 
 impl LanMouseTray {
@@ -53,16 +53,22 @@ impl LanMouseTray {
 
 impl ksni::Tray for LanMouseTray {
     fn id(&self) -> String {
-        "de.feschber.LanMouse".into()
+        brand::APP_ID.into()
     }
 
     fn title(&self) -> String {
-        "Lan Mouse".into()
+        self.status.clone()
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip {
+            title: self.status.clone(),
+            ..Default::default()
+        }
     }
 
     fn icon_name(&self) -> String {
         // resolved from the icon theme where the app is installed
-        "de.feschber.LanMouse".into()
+        brand::APP_ICON_NAME.into()
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
@@ -74,14 +80,14 @@ impl ksni::Tray for LanMouseTray {
         use ksni::menu::*;
         vec![
             StandardItem {
-                label: "Open Lan Mouse".into(),
+                label: format!("Open {}", brand::APP_NAME),
                 activate: Box::new(|tray: &mut Self| tray.send(TrayEvent::Open)),
                 ..Default::default()
             }
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Quit Lan Mouse".into(),
+                label: format!("Quit {}", brand::APP_NAME),
                 activate: Box::new(|tray: &mut Self| tray.send(TrayEvent::Quit)),
                 ..Default::default()
             }
@@ -105,6 +111,7 @@ pub fn setup(app: &adw::Application, window: &Window) -> bool {
 
     let (tx, rx) = async_channel::bounded(4);
     let tray = LanMouseTray {
+        status: brand::APP_NAME.into(),
         tx,
         icons: render_icon_pixmaps(),
     };
@@ -151,14 +158,18 @@ fn render_icon_pixmaps() -> Vec<ksni::Icon> {
 }
 
 fn render_icon_pixmap(size: i32) -> Option<ksni::Icon> {
-    let pixbuf =
-        match gdk_pixbuf::Pixbuf::from_resource_at_scale(APP_ICON_RESOURCE, size, size, true) {
-            Ok(pixbuf) => pixbuf,
-            Err(e) => {
-                log::warn!("failed to render tray icon at {size}px: {e}");
-                return None;
-            }
-        };
+    let pixbuf = match gdk_pixbuf::Pixbuf::from_resource_at_scale(
+        brand::APP_ICON_RESOURCE,
+        size,
+        size,
+        true,
+    ) {
+        Ok(pixbuf) => pixbuf,
+        Err(e) => {
+            log::warn!("failed to render tray icon at {size}px: {e}");
+            return None;
+        }
+    };
 
     let width = pixbuf.width();
     let height = pixbuf.height();
@@ -187,4 +198,13 @@ fn render_icon_pixmap(size: i32) -> Option<ksni::Icon> {
         height,
         data,
     })
+}
+
+pub(crate) fn set_status(text: &str) {
+    STATUS_ITEM.with(|state| {
+        if let Some(state) = state.borrow().as_ref() {
+            let text = text.to_owned();
+            state._handle.update(move |tray| tray.status = text);
+        }
+    });
 }

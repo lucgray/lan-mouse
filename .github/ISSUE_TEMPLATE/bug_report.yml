@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a defect in Lan Mouse (fork)
+description: Report a defect in Mouskip
 labels: ["bug"]
 body:
   - type: markdown
@@ -14,7 +14,7 @@ body:
       label: Environment
       description: Fill in for every machine involved in the reproduction.
       value: |
-        - Lan Mouse version / commit: 
+        - Mouskip version / commit:
         - OS + version (sender): 
         - OS + version (receiver): 
         - Session type + compositor (Linux): `echo $XDG_SESSION_TYPE` — 

@@ -4,6 +4,7 @@
 		<TargetExt>.exe</TargetExt>
 		<Platforms>x64</Platforms>
 		<InstallerPlatform>x64</InstallerPlatform>
+		<OutputName>MouskipSetup</OutputName>
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="WixToolset.Heat">

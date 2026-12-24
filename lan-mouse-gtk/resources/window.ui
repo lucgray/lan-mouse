@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<interface domain="lan-mouse">
+<interface domain="mouskip">
   <requires lib="gtk" version="4.0"/>
   <requires lib="libadwaita" version="1.0"/>
   <menu id="main-menu">
@@ -15,7 +15,7 @@
   <template class="LanMouseWindow" parent="AdwApplicationWindow">
     <property name="width-request">600</property>
     <property name="height-request">700</property>
-    <property name="title" translatable="yes">Lan Mouse</property>
+    <property name="title" translatable="yes">Mouskip</property>
     <property name="show-menubar">True</property>
     <property name="content">
       <object class="GtkBox">
@@ -31,6 +31,14 @@
             <style>
               <class name="flat"/>
             </style>
+          </object>
+        </child>
+        <child>
+          <object class="AdwActionRow" id="connection_row">
+            <property name="title" translatable="yes">Connecting to service</property>
+            <property name="subtitle" translatable="yes">Waiting for the service to become available</property>
+            <property name="icon-name">dialog-warning-symbolic</property>
+            <property name="use-markup">False</property>
           </object>
         </child>
         <child>
@@ -65,15 +73,16 @@
           <object class="AdwToastOverlay" id="toast_overlay">
             <child>
               <object class="AdwStatusPage">
-                <property name="title" translatable="yes">Lan Mouse</property>
-                <property name="description" translatable="yes">easily use your mouse and keyboard on multiple computers</property>
-                <property name="icon-name">de.feschber.LanMouse</property>
+                <property name="title" translatable="yes">Mouskip</property>
+                <property name="description" translatable="yes">Share your mouse and keyboard across computers</property>
+                <property name="icon-name">io.github.lucgray.Mouskip</property>
                 <property name="child">
                   <object class="AdwClamp">
                   <property name="maximum-size">600</property>
                   <property name="tightening-threshold">0</property>
                   <property name="child">
-                    <object class="GtkBox">
+                    <object class="GtkBox" id="service_controls">
+                    <property name="sensitive">False</property>
                     <property name="orientation">vertical</property>
                     <property name="spacing">12</property>
                     <child>

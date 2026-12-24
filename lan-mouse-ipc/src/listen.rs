@@ -5,11 +5,14 @@ use std::{
     collections::HashMap,
     io::ErrorKind,
     pin::Pin,
+    sync::Arc,
     task::{Context, Poll},
+    time::Duration,
 };
 
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, WriteHalf};
+use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
+use tokio::task::{AbortHandle, JoinHandle};
 use tokio_stream::wrappers::LinesStream;
 
 #[cfg(unix)]
@@ -19,15 +22,8 @@ use tokio::net::UnixStream;
 
 #[cfg(windows)]
 use tokio::net::TcpListener;
-#[cfg(windows)]
-use tokio::net::TcpStream;
 
 use crate::{FrontendEvent, FrontendRequest, IpcError, IpcListenerCreationError};
-
-#[cfg(unix)]
-type ConnWriter = WriteHalf<UnixStream>;
-#[cfg(windows)]
-type ConnWriter = WriteHalf<TcpStream>;
 
 /// a message from one frontend's read stream — either a read result
 /// or the stream's end-of-file marker, tagged so the matching write
@@ -54,7 +50,7 @@ pub struct AsyncFrontendListener {
     /// outbound queues keyed by the same connection id as the tagged
     /// read stream — removed together on EOF or error so
     /// `frontend_connected` cannot stay stuck on a dead stream
-    tx_streams: HashMap<u64, mpsc::Sender<String>>,
+    tx_streams: HashMap<u64, mpsc::Sender<Arc<str>>>,
     /// per-connection kill switch — resolves the tagged read stream
     /// (via take_until) so a dropped client releases its read half
     kill: HashMap<u64, oneshot::Sender<()>>,
@@ -62,7 +58,7 @@ pub struct AsyncFrontendListener {
     /// backpressure never polls its queue, so it cannot notice the
     /// sender being dropped; drop_conn must abort it explicitly to
     /// release the socket's write half
-    writers: HashMap<u64, tokio::task::JoinHandle<()>>,
+    writers: HashMap<u64, AbortHandle>,
     next_conn_id: u64,
 }
 
@@ -132,7 +128,7 @@ impl AsyncFrontendListener {
     /// whether any frontend is currently connected — used to decide
     /// whether OS-level notifications are needed as a fallback channel.
     pub fn frontend_connected(&self) -> bool {
-        !self.tx_streams.is_empty()
+        self.tx_streams.values().any(|tx| !tx.is_closed())
     }
 
     pub async fn broadcast(&mut self, notify: FrontendEvent) {
@@ -146,6 +142,7 @@ impl AsyncFrontendListener {
         };
         json.push('\n');
 
+        let json: Arc<str> = json.into();
         // non-blocking enqueue per connection — a slow or dead
         // frontend fills its bounded queue and gets dropped rather
         // than stalling every other frontend and the service loop
@@ -177,9 +174,29 @@ impl AsyncFrontendListener {
             writer.abort();
         }
         if let Some(kill) = self.kill.remove(&id) {
+            // The reader may already have ended on EOF or writer failure.
             let _ = kill.send(());
         }
     }
+}
+
+fn frontend_writer<W>(mut writer: W, deadline: Duration) -> (mpsc::Sender<Arc<str>>, JoinHandle<()>)
+where
+    W: AsyncWrite + Unpin + Send + 'static,
+{
+    let (tx, mut rx) = mpsc::channel::<Arc<str>>(FRONTEND_QUEUE);
+    let task = tokio::spawn(async move {
+        while let Some(frame) = rx.recv().await {
+            match tokio::time::timeout(deadline, writer.write_all(frame.as_bytes())).await {
+                Ok(Ok(())) => {}
+                _ => {
+                    log::warn!("disconnecting frontend: notification write failed or timed out");
+                    return;
+                }
+            }
+        }
+    });
+    (tx, task)
 }
 
 #[cfg(unix)]
@@ -218,30 +235,32 @@ impl Stream for AsyncFrontendListener {
             let lines = LinesStream::new(lines);
             let id = self.next_conn_id;
             self.next_conn_id += 1;
+            let (msg_tx, writer) = frontend_writer(tx, Duration::from_secs(2));
+            self.tx_streams.insert(id, msg_tx);
+            self.writers.insert(id, writer.abort_handle());
             let (kill_tx, kill_rx) = oneshot::channel::<()>();
             self.kill.insert(id, kill_tx);
+            // A write timeout must also evict the reader, even without
+            // another broadcast or a cooperative EOF from the peer.
             let tagged: TaggedStream = Box::pin(
                 lines
                     .map(ConnMsg::Line)
+                    .take_until(async move {
+                        tokio::select! {
+                            _ = kill_rx => {}
+                            result = writer => {
+                                if let Err(error) = result {
+                                    if !error.is_cancelled() {
+                                        log::error!("frontend {id} writer failed: {error}");
+                                    }
+                                }
+                            }
+                        }
+                    })
                     .chain(futures::stream::once(async { ConnMsg::Closed }))
-                    .take_until(kill_rx)
                     .map(move |m| (id, m)),
             );
             self.line_streams.push(tagged);
-            // a dedicated writer task per connection: broadcasts just
-            // enqueue, and write_all (not write) guarantees the whole
-            // frame lands; a wedged client only blocks its own task
-            let (msg_tx, mut msg_rx) = mpsc::channel::<String>(FRONTEND_QUEUE);
-            self.tx_streams.insert(id, msg_tx);
-            let writer = tokio::spawn(async move {
-                let mut tx: ConnWriter = tx;
-                while let Some(msg) = msg_rx.recv().await {
-                    if tx.write_all(msg.as_bytes()).await.is_err() {
-                        break;
-                    }
-                }
-            });
-            self.writers.insert(id, writer);
             sync = true;
         }
         if sync {
@@ -331,7 +350,9 @@ mod tests {
         for i in 0..512 {
             listener.broadcast(big.clone()).await;
             tokio::task::yield_now().await;
-            while good.try_read(&mut buf).is_ok() {}
+            while let Ok(n) = good.try_read(&mut buf) {
+                assert_ne!(n, 0, "healthy frontend unexpectedly disconnected");
+            }
             if listener.tx_streams.len() == 1 {
                 dropped_at = Some(i);
                 break;
@@ -403,5 +424,56 @@ mod tests {
         })
         .await
         .expect("client read timed out — blocked writer still holds the socket");
+    }
+}
+
+#[cfg(test)]
+mod writer_tests {
+    use super::*;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn tiny_transport_preserves_complete_ordered_frames() {
+        let (writer, mut reader) = tokio::io::duplex(3);
+        let (tx, task) = frontend_writer(writer, Duration::from_secs(1));
+        tx.try_send(Arc::from("{\"one\":1}\n")).unwrap();
+        tx.try_send(Arc::from("{\"two\":2}\n")).unwrap();
+        drop(tx);
+        let mut frames = String::new();
+        tokio::time::timeout(Duration::from_secs(1), reader.read_to_string(&mut frames))
+            .await
+            .unwrap()
+            .unwrap();
+        task.await.unwrap();
+        let values: Vec<serde_json::Value> = frames
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(
+            values,
+            vec![serde_json::json!({"one": 1}), serde_json::json!({"two": 2})]
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn stalled_frontend_does_not_delay_healthy_writer() {
+        let (stalled, _reader) = tokio::io::duplex(1);
+        let (slow, slow_task) = frontend_writer(stalled, Duration::from_millis(20));
+        slow.try_send(Arc::from("blocked\n")).unwrap();
+        let (healthy, mut reader) = tokio::io::duplex(1);
+        let (fast, fast_task) = frontend_writer(healthy, Duration::from_secs(1));
+        fast.try_send(Arc::from("ok\n")).unwrap();
+        drop(fast);
+        let mut frame = String::new();
+        tokio::time::timeout(Duration::from_secs(1), reader.read_to_string(&mut frame))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(frame, "ok\n");
+        tokio::time::timeout(Duration::from_secs(1), slow.closed())
+            .await
+            .unwrap();
+        fast_task.await.unwrap();
+        slow_task.await.unwrap();
     }
 }
