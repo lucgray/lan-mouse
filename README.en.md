@@ -606,23 +606,20 @@ language.
 
 ### Clipboard sharing
 
-Text, images and files copied to the clipboard are shared with
-connected peers and set on the receiving machine automatically.
+Text and images are shared with connected peers. Copied files are
+transferred when you switch to the target computer.
 Enabled by default; disable it in the GTK Preferences window or with:
 
 ```toml
 enable_clipboard = false
 ```
 
-Text and PNG-encoded images are shared as-is. Files copied in a file
-manager are transferred to the receiving machine's Downloads folder
-(with an automatic rename on name conflicts) and set on its clipboard.
-
-Payloads that don't fit in a single datagram are sent as self-
-describing fragments (~1200 bytes each) and reassembled on the
-receiving side, up to 256MB. The GTK window shows a progress bar
-while a transfer is running. Old peers silently skip fragment and
-file datagrams they don't understand, so connections stay alive.
+Text and PNG images up to 256 MiB are fragmented when needed.
+Files use a separate TLS stream. Both peers must support file streaming;
+the sender must accept TCP on the same port number as its input listener.
+Received files are placed on the clipboard only if it has not changed
+during the transfer. The tray shows progress and system notifications
+report the result.
 
 Transferred files land in `~/Downloads` (or the OS download dir) by
 default; folders and items that aren't regular files are skipped.
