@@ -1,53 +1,39 @@
-# Lan Mouse (lucgray fork)
+# Mouskip | 跳鼠
 
 > [!WARNING]
-> **This is an AI-maintained fork of [feschber/lan-mouse](https://github.com/feschber/lan-mouse).**
+> **Mouskip is an AI-maintained personal-use fork of [feschber/lan-mouse](https://github.com/feschber/lan-mouse).**
 >
-> It exists for personal use: upstream merges pull requests slowly, so this
-> fork cherry-picks and merges reviewed-but-unmerged community fix PRs.
-> Merge review and conflict resolution are done with AI assistance and are
-> necessarily rougher than upstream's own review — expect rough edges.
+> It exists because upstream merges pull requests slowly: this fork cherry-picks
+> and merges reviewed-but-unmerged community fixes. Merge review and conflict
+> resolution are done with AI assistance and are necessarily rougher than
+> upstream's own review — expect rough edges. For anything serious, use
+> [upstream Lan Mouse](https://github.com/feschber/lan-mouse).
 >
-> For anything serious, use [upstream](https://github.com/feschber/lan-mouse).
-> Fixes merged here so far: unbounded `SendInput` retry, unreachable-peer
-> `Leave` spam, libei panic on drop, high-resolution scroll accumulation,
-> macOS display hotplug, RustSec advisories, bounded per-peer cleanup +
-> `WouldBlock` retry, libei capture-update coalescing, unified cross-OS
-> scroll direction, macOS bidirectional capture loops, inactive-window raise,
-> app relaunch, Hangul key, modifier injection (#450), Caps Lock toggle —
-plus feature merges: per-client hotkey switching, key/chord remapping and
-scroll inversion (`[input_pre_processing]`), cross-axis warp position
-preservation, scroll-direction unification, macOS receive loops +
-hotplug/relaunch fixes, a Windows service mode with MSI packaging, and
-clipboard sharing for text, images and files (`enable_clipboard`).
+> Mouskip remains wire-compatible with Lan Mouse. The product name, icons,
+> application ID and installer branding are Mouskip; compatibility identifiers
+> such as the `lan-mouse` executable, config directory, environment variables,
+> IPC socket, service names and some release artifact names intentionally remain
+> unchanged for now.
 
-[![CI](https://github.com/feschber/lan-mouse/actions/workflows/rust.yml/badge.svg)](https://github.com/feschber/lan-mouse/actions/workflows/rust.yml) [![Cachix](https://github.com/feschber/lan-mouse/actions/workflows/cachix.yml/badge.svg)](https://github.com/feschber/lan-mouse/actions/workflows/cachix.yml) [![Release](https://github.com/feschber/lan-mouse/actions/workflows/release.yml/badge.svg)](https://github.com/feschber/lan-mouse/actions/workflows/release.yml)
+[![CI](https://github.com/lucgray/mouskip/actions/workflows/rust.yml/badge.svg)](https://github.com/lucgray/mouskip/actions/workflows/rust.yml) [![Release](https://github.com/lucgray/mouskip/actions/workflows/release.yml/badge.svg)](https://github.com/lucgray/mouskip/actions/workflows/release.yml) [![license](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](https://github.com/lucgray/mouskip/blob/main/Cargo.toml)
 
-[![crates.io](https://img.shields.io/crates/v/lan-mouse.svg)](https://crates.io/crates/lan-mouse)  [![license](https://img.shields.io/crates/l/lan-mouse.svg)](https://github.com/feschber/lan-mouse/blob/main/Cargo.toml)
+Mouskip（跳鼠）is a cross-platform mouse and keyboard sharing app, similar to
+universal-control on Apple devices. One set of mouse and keyboard can move
+between multiple computers on the local network — a software KVM switch.
 
-Lan Mouse is a *cross-platform* mouse and keyboard sharing software similar to universal-control on Apple devices.
-It allows for using multiple PCs via a single set of mouse and keyboard.
-This is also known as a Software KVM switch.
+鼠标一跳，键盘跟上。Mouse jumps. Keyboard follows.
 
-Goal of this project is to be an open-source alternative to proprietary tools like [Synergy 2/3](https://symless.com/synergy), [Share Mouse](https://www.sharemouse.com/de/)
-and other open source tools like [Deskflow](https://github.com/deskflow/deskflow) or [Input Leap](https://github.com/input-leap) (Synergy fork).
+Mouskip is a fork of [Lan Mouse](https://github.com/feschber/lan-mouse), written
+in Rust, with a GTK 4 / libadwaita frontend.
 
-Focus lies on performance, ease of use and a maintainable implementation that can be expanded to support additional backends for e.g. Android, iOS, ... in the future.
-
-***blazingly fast™*** because it's written in rust.
-
-- _Now with a gtk frontend_
-
-<picture>
-    <source media="(prefers-color-scheme: dark)" srcset="/screenshots/dark.png?raw=true">
-    <source media="(prefers-color-scheme: light)" srcset="/screenshots/light.png?raw=true">
-    <img alt="Screenshot of Lan-Mouse" srcset="/screenshots/dark.png">
-</picture>
-
+<p>
+    <img alt="Screenshot of Mouskip" src="/screenshots/mouskip.png?raw=true" width="49%">
+    <img alt="Mouskip 中文界面" src="/screenshots/mouskip-zh.png?raw=true" width="49%">
+</p>
 
 ## Encryption
 
-Lan Mouse encrypts all network traffic using the DTLS implementation provided by [WebRTC.rs](https://github.com/webrtc-rs/webrtc).
+Mouskip encrypts all network traffic using the DTLS implementation provided by [WebRTC.rs](https://github.com/webrtc-rs/webrtc).
 There are currently no mitigations in place for timing side-channel attacks.
 
 ## OS Support
@@ -81,7 +67,7 @@ For more detailed information about os support see [Detailed OS Support](#detail
 
 ### evdev emulation backend (Linux)
 
-On Linux, Lan Mouse can emulate input through a virtual `evdev`/`uinput` device.
+On Linux, Mouskip can emulate input through a virtual `evdev`/`uinput` device.
 This backend works independently of the compositor and is useful as a fallback on
 systems without a working remote desktop portal (for example COSMIC).
 
@@ -96,147 +82,75 @@ echo 'KERNEL=="uinput", GROUP="lan-mouse"' | sudo tee /lib/udev/rules.d/05-lan-m
 
 Log out and back in (or reboot) for the group change to take effect. When
 `/dev/uinput` is accessible, the `evdev` backend is preferred automatically; if it
-is not accessible, Lan Mouse falls back to the other emulation backends. It can
+is not accessible, Mouskip falls back to the other emulation backends. It can
 also be selected explicitly with `--emulation-backend evdev` or via
 `emulation_backend = "evdev"` in the config.
 
 ### Android & IOS
 
 A proof of concept for an Android / IOS Application by [rohitsangwan01](https://github.com/rohitsangwan01) can be found [here](https://github.com/rohitsangwan01/lan-mouse-mobile).
-It can be used as a remote control for any device supported by Lan Mouse.
+It can be used as a remote control for any device supported by Mouskip.
 
 ## Installation
 
-<details>
-    <summary>Arch Linux</summary>
+Mouskip is currently distributed from this fork's [GitHub Releases](https://github.com/lucgray/mouskip/releases).
+Upstream distribution packages (`pacman`, `winget`, nixpkgs, Terra, AUR) install
+upstream Lan Mouse, not Mouskip.
 
-Lan Mouse can be installed from the [official repositories](https://archlinux.org/packages/extra/x86_64/lan-mouse/):
+### Windows
 
-```sh
-pacman -S lan-mouse
-```
+Download the MSI/bootstrapper installer or the portable zip for Windows. The
+installer includes the required GTK runtime and registers the Windows service
+and firewall rule. The installed service display name is Mouskip; its service
+ID and executable remain `lan-mouse` for compatibility during the rebrand.
 
-The prerelease version (following `main`) is available on the AUR:
+### macOS
 
-```sh
-paru -S lan-mouse-git
-```
-</details>
+1. Download the package for your Mac (Intel or ARM) from the releases page.
+2. Unzip it.
+3. Remove the quarantine with `xattr -rd com.apple.quarantine "Mouskip.app"`.
+4. Launch `Mouskip.app` and grant Input Monitoring / Accessibility permissions.
+5. Use the menu-bar item to open the settings window or quit Mouskip. Bundled
+   macOS builds run as a menu-bar app and do not keep a Dock icon visible.
 
+### Linux
 
-<details>
-    <summary>Nix (OS)</summary>
+Precompiled release binaries are available in the releases section. GTK 4 and
+libadwaita runtime dependencies must be installed separately.
 
-- nixpkgs: [search.nixos.org](https://search.nixos.org/packages?channel=unstable&show=lan-mouse&from=0&size=50&sort=relevance&type=packages&query=lan-mouse)
-- flake: [README.md](./nix/README.md)
-</details>
+Manual installation:
 
-<details>
-    <summary>Fedora</summary>
-You can install Lan Mouse from the [Terra Repository](https://terra.fyralabs.com).
-
-
-After enabling Terra:
-
-```sh
-dnf install lan-mouse
-```
-</details>
-
-<details>
-    <summary>MacOS</summary>
-
-- Download the package for your Mac (Intel or ARM) from the releases page
-- Unzip it
-- Remove the quarantine with `xattr -rd com.apple.quarantine "Lan Mouse.app"`
-- Launch the app
-- Use the menu bar item to open the settings window or quit Lan Mouse. Bundled macOS builds run as a menu bar app and do not keep a Dock icon visible.
-- Grant accessibility permissions in System Preferences
-
-</details>
-
-<details>
-    <summary>Windows</summary>
-
-Lan Mouse can be installed from the [winget community repositories](https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/feschber/LanMouse):
-
-```sh
-winget install lan-mouse
-```
-
-</details>
-
-<details>
-    <summary>Manual Installation</summary>
-
-First make sure to [install the necessary dependencies](#installing-dependencies-for-development--compiling-from-source).
-
-Precompiled release binaries for Windows, MacOS and Linux are available in the [releases section](https://github.com/feschber/lan-mouse/releases).
-For Windows, the depenedencies are included in the .zip file, for other operating systems see [Installing Dependencies](#installing-dependencies-for-development--compiling-from-source).
-
-Alternatively, the `lan-mouse` binary can be compiled from source (see below).
-
-### Installing desktop file, app icon and firewall rules (optional)
 ```sh
 # install lan-mouse (replace path/to/ with the correct path)
 sudo cp path/to/lan-mouse /usr/local/bin/
 
 # install app icon
-sudo mkdir -p /usr/local/share/icons/hicolor/scalable/apps
-sudo cp lan-mouse-gtk/resources/de.feschber.LanMouse.svg /usr/local/share/icons/hicolor/scalable/apps
+sudo mkdir -p /usr/local/share/icons/hicolor/256x256/apps
+sudo cp lan-mouse-gtk/resources/icons/256x256/apps/io.github.lucgray.Mouskip.png /usr/local/share/icons/hicolor/256x256/apps/
 
 # update icon cache
 gtk-update-icon-cache /usr/local/share/icons/hicolor/
 
 # install desktop entry
 sudo mkdir -p /usr/local/share/applications
-sudo cp de.feschber.LanMouse.desktop /usr/local/share/applications
+sudo cp io.github.lucgray.Mouskip.desktop /usr/local/share/applications
 
 # when using firewalld: install firewall rule
 sudo cp firewall/lan-mouse.xml /etc/firewalld/services
 # -> enable the service in firewalld settings
 ```
 
-Instead of downloading from the releases, the `lan-mouse` binary
-can be easily compiled via cargo or nix:
+### Compiling and installing manually
 
-### Compiling and installing manually:
 ```sh
-# compile in release mode
 cargo build --release
-
-# install lan-mouse
 sudo cp target/release/lan-mouse /usr/local/bin/
 ```
 
-### Compiling and installing via cargo:
-```sh
-# will end up in ~/.cargo/bin
-cargo install lan-mouse
-```
-
-### Compiling and installing via nix:
-```sh
-# you can find the executable in result/bin/lan-mouse
-nix-build
-```
-### Conditional compilation
-Support for other platforms is omitted automatically based on the active
-rust toolchain.
-
-Additionally, available backends and frontends can be configured manually via
-[cargo features](https://doc.rust-lang.org/cargo/reference/features.html).
-
-E.g. if only support for sway is needed, the following command produces
-an executable with support for only the `layer-shell` capture backend
-and `wlroots` emulation backend:
-```sh
-cargo build --no-default-features --features layer_shell_capture,wlroots_emulation
-```
-For a detailed list of available features, checkout the [Cargo.toml](./Cargo.toml)
-</details>
-
-
+Support for other platforms is omitted automatically based on the active Rust
+toolchain. Backends and frontends can also be configured manually via
+[cargo features](https://doc.rust-lang.org/cargo/reference/features.html); see
+[Cargo.toml](./Cargo.toml) for the available feature flags.
 
 ## Development
 
@@ -279,7 +193,7 @@ scripts/copy-macos-dylib.sh
     <summary>Ubuntu and derivatives</summary>
 
 ```sh
-sudo apt install libadwaita-1-dev libgtk-4-dev libx11-dev libxtst-dev
+sudo apt install pkg-config libadwaita-1-dev libgtk-4-dev libx11-dev libxtst-dev
 ```
 </details>
 
@@ -376,8 +290,8 @@ If the device still can not be entered, make sure you have UDP port `4242` (or t
 
 #### Tray icon (Linux & macOS)
 
-On macOS and on Linux desktops with a system tray, Lan Mouse runs as a tray icon application:
-Closing the window only hides it and Lan Mouse keeps running in the tray,
+On macOS and on Linux desktops with a system tray, Mouskip runs as a tray icon application:
+Closing the window only hides it and Mouskip keeps running in the tray,
 where the icon offers a menu to re-open the window or quit the app entirely.
 Launching `lan-mouse` while it is already running re-presents the window of the running instance.
 Set `LAN_MOUSE_HIDDEN=1` in the environment to start quietly into the tray without opening the window.
@@ -385,7 +299,7 @@ Set `LAN_MOUSE_HIDDEN=1` in the environment to start quietly into the tray witho
 On Linux the tray icon uses the StatusNotifierItem specification, which is supported
 out of the box on most desktops (KDE Plasma, XFCE, waybar, ...).
 GNOME requires the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/).
-If no tray is available, Lan Mouse falls back to the previous behavior: closing the window quits the app.
+If no tray is available, Mouskip falls back to the previous behavior: closing the window quits the app.
 
 When the GUI connects to an already running daemon (e.g. the [systemd service](#systemd-service)),
 it acts as a plain client window instead: no tray icon is created and closing the window
@@ -393,8 +307,8 @@ only quits the GUI, leaving the daemon running.
 
 #### Tray icon (Windows)
 
-On Windows, Lan Mouse runs as a notification-area application:
-Closing the window only hides it and Lan Mouse keeps running in the tray,
+On Windows, Mouskip runs as a notification-area application:
+Closing the window only hides it and Mouskip keeps running in the tray,
 where the icon offers a menu to re-open the window or quit the app entirely.
 Launching `lan-mouse` again opens a separate window.
 Set `LAN_MOUSE_HIDDEN=1` in the environment to start quietly into the tray without opening the window.
@@ -419,7 +333,7 @@ for information on how to use a specific command.
 <details>
     <summary>Daemon Mode</summary>
 
-Lan Mouse can be launched in daemon mode to keep it running in the background (e.g. for use in a systemd-service).
+Mouskip can be launched in daemon mode to keep it running in the background (e.g. for use in a systemd-service).
 
 To do so, use the `daemon` subcommand:
 
@@ -451,8 +365,8 @@ system context. This means a Launch**Daemon** (`/Library/LaunchDaemons`)
 cannot work; use a Launch**Agent** (`~/Library/LaunchAgents`) instead:
 
 ```sh
-cp service/de.feschber.LanMouse.plist ~/Library/LaunchAgents
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/de.feschber.LanMouse.plist
+cp service/io.github.lucgray.Mouskip.plist ~/Library/LaunchAgents
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.lucgray.Mouskip.plist
 ```
 
 > [!Important]

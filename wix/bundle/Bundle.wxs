@@ -2,7 +2,7 @@
     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
 
     <Bundle
-        Name="Lan Mouse"
+        Name="Mouskip"
         Version="0.11.0"
         UpgradeCode="{39A9744D-9D6E-4CD3-A84F-9E034786A7B1}"
         Compressed="no"
@@ -36,7 +36,7 @@
                     Version="14.40.33810.0"
                     DownloadUrl="https://download.visualstudio.microsoft.com/download/pr/1754ea58-11a6-44ab-a262-696e194ce543/3642E3F95D50CC193E4B5A0B0FFBF7FE2C08801517758B4C8AEB7105A091208A/VC_redist.x64.exe" />
             </ExePackage>
-            <MsiPackage SourceFile="..\lan-mouse\bin\Debug\en-US\LanMouse.msi" Compressed="yes"/>
+            <MsiPackage SourceFile="..\lan-mouse\bin\Debug\en-US\Mouskip.msi" Compressed="yes"/>
         </Chain>
     </Bundle>
 </Wix>

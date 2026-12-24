@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>de.feschber.LanMouse</string>
+	<string>io.github.lucgray.Mouskip</string>
 	<!-- point this at the actual lan-mouse binary -->
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Applications/Lan Mouse.app/Contents/MacOS/lan-mouse</string>
+		<string>/Applications/Mouskip.app/Contents/MacOS/lan-mouse</string>
 		<string>daemon</string>
 	</array>
 	<key>RunAtLoad</key>

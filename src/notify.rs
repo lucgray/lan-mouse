@@ -7,6 +7,7 @@
 
 use input_event::ClipboardContentKind;
 use lan_mouse_ipc::FrontendEvent;
+use mouskip_brand as brand;
 use std::sync::OnceLock;
 
 /// Single worker thread that owns every desktop-notification call.
@@ -42,7 +43,7 @@ fn send(summary: &str, body: &str) {
         if let Err(e) = notify_rust::Notification::new()
             .summary(summary)
             .body(body)
-            .appname("Lan Mouse")
+            .appname(brand::APP_NAME)
             .show()
         {
             log::warn!("could not send desktop notification: {e}");
@@ -111,7 +112,7 @@ fn text_for_event(event: &FrontendEvent) -> Option<(String, String)> {
             "Port change failed".to_string(),
             format!("still on {port}: {e}"),
         )),
-        Error(e) => Some(("Lan Mouse".to_string(), e.clone())),
+        Error(e) => Some((brand::APP_NAME.to_string(), e.clone())),
         _ => None,
     }
 }
@@ -201,7 +202,7 @@ mod tests {
     #[test]
     fn error_maps_to_notification_text() {
         let (s, b) = text_for_event(&FrontendEvent::Error("boom".to_string())).unwrap();
-        assert_eq!(s, "Lan Mouse");
+        assert_eq!(s, brand::APP_NAME);
         assert_eq!(b, "boom");
     }
 }

@@ -5,6 +5,7 @@
 
 use lan_mouse_ipc::DEFAULT_PORT;
 use log::info;
+use mouskip_brand as brand;
 use std::os::windows::ffi::OsStrExt;
 use std::process::Command;
 use windows::Win32::System::Registry::{
@@ -34,7 +35,7 @@ pub fn install() -> Result<(), String> {
         let cmd_line_h = HSTRING::from(cmd_line);
 
         let service_name = HSTRING::from("lan-mouse");
-        let display_name = HSTRING::from("Lan Mouse");
+        let display_name = HSTRING::from(brand::APP_NAME);
 
         let service = CreateServiceW(
             scm,
@@ -90,7 +91,7 @@ pub fn install() -> Result<(), String> {
         // Create Windows Firewall rule to allow incoming connections on DEFAULT_PORT
         // Use netsh advfirewall to add a rule for domain and private profiles (not Public)
         let port = DEFAULT_PORT.to_string();
-        let rule_name = format!("Lan Mouse ({})", port);
+        let rule_name = format!("{} ({})", brand::APP_NAME, port);
         let netsh_args: Vec<String> = vec![
             "advfirewall".to_string(),
             "firewall".to_string(),
@@ -170,7 +171,10 @@ pub fn install() -> Result<(), String> {
         }
 
         // Try to set service description using ChangeServiceConfig2W (preferred)
-        let description = "Lan Mouse - share mouse and keyboard across local networks";
+        let description = format!(
+            "{} - share mouse and keyboard across local networks",
+            brand::APP_NAME
+        );
         let mut desc_wide: Vec<u16> = description
             .encode_utf16()
             .chain(std::iter::once(0))

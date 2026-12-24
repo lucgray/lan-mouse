@@ -47,7 +47,7 @@ in {
   config = mkIf cfg.enable {
     systemd.user.services.lan-mouse = lib.mkIf cfg.systemd {
       Unit = {
-        Description = "Systemd service for Lan Mouse";
+        Description = "Systemd service for Mouskip";
         Requires = ["graphical-session.target"];
       };
       Service = {

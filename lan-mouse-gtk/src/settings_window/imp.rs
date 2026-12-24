@@ -7,7 +7,7 @@ use glib::subclass::InitializingObject;
 use gtk::{Button, CompositeTemplate, SpinButton, Switch, glib};
 
 #[derive(CompositeTemplate, Default)]
-#[template(resource = "/de/feschber/LanMouse/settings_window.ui")]
+#[template(resource = "/io/github/lucgray/Mouskip/settings_window.ui")]
 pub struct SettingsWindow {
     #[template_child]
     pub clipboard_switch: TemplateChild<Switch>,

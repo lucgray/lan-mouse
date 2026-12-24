@@ -248,7 +248,7 @@ fn open_url(url: &str) {
 }
 
 /// One-shot, at GUI startup: if a permission is missing, fire the system
-/// prompt. This is where the familiar first-launch "Lan Mouse.app would
+/// prompt. This is where the familiar first-launch "Mouskip.app would
 /// like to control this computer" alert comes from. Subsequent clicks on
 /// the Reenable button use URL-scheme navigation instead, so we never
 /// double up alerts on retries.
@@ -295,13 +295,13 @@ fn fire_initial_prompts_inner() {
     // from a parent process that already has Input Monitoring, e.g. Terminal,
     // inherit the grant but the bundle is never listed for the user to
     // toggle persistently).
-    log::info!("ensuring Lan Mouse is listed under Input Monitoring");
+    log::info!("ensuring Mouskip is listed under Input Monitoring");
     unsafe {
         ensure_listed_in_input_monitoring();
     }
     // Same for Post Event: now that Accessibility is present, this call is
     // safe — it won't surface the generic Accessibility prompt.
-    log::info!("ensuring Lan Mouse is listed under Accessibility > Post Event");
+    log::info!("ensuring Mouskip is listed under Accessibility > Post Event");
     unsafe {
         CGRequestPostEventAccess();
     }
@@ -319,24 +319,19 @@ mod tests {
 
     #[test]
     fn resolves_only_expected_bundle_layout() {
-        let executable = Path::new("/Applications/Lan Mouse.app/Contents/MacOS/lan-mouse");
+        let executable = Path::new("/Applications/Mouskip.app/Contents/MacOS/lan-mouse");
         assert_eq!(
             bundle_path(executable).unwrap(),
-            Path::new("/Applications/Lan Mouse.app")
+            Path::new("/Applications/Mouskip.app")
         );
         assert!(bundle_path(Path::new("/usr/local/bin/lan-mouse")).is_err());
         assert!(
             bundle_path(Path::new(
-                "/Applications/Lan Mouse.app/Resources/MacOS/lan-mouse"
+                "/Applications/Mouskip.app/Resources/MacOS/lan-mouse"
             ))
             .is_err()
         );
-        assert!(
-            bundle_path(Path::new(
-                "/Applications/Lan Mouse/Contents/MacOS/lan-mouse"
-            ))
-            .is_err()
-        );
+        assert!(bundle_path(Path::new("/Applications/Mouskip/Contents/MacOS/lan-mouse")).is_err());
     }
 
     #[test]

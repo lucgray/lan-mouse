@@ -14,12 +14,11 @@ use gtk::{gdk_pixbuf, gio, glib, glib::clone};
 use ksni::blocking::TrayMethods;
 
 use crate::window::Window;
+use mouskip_brand as brand;
 
 /// Sizes (px) the tray icon pixmap is pre-rendered at. SNI hosts pick
 /// the closest size; 24 covers common panels, 48 hidpi ones.
 const ICON_SIZES: [i32; 2] = [24, 48];
-
-const APP_ICON_RESOURCE: &str = "/de/feschber/LanMouse/icons/de.feschber.LanMouse.svg";
 
 enum TrayEvent {
     Open,
@@ -53,16 +52,16 @@ impl LanMouseTray {
 
 impl ksni::Tray for LanMouseTray {
     fn id(&self) -> String {
-        "de.feschber.LanMouse".into()
+        brand::APP_ID.into()
     }
 
     fn title(&self) -> String {
-        "Lan Mouse".into()
+        brand::APP_NAME.into()
     }
 
     fn icon_name(&self) -> String {
         // resolved from the icon theme where the app is installed
-        "de.feschber.LanMouse".into()
+        brand::APP_ICON_NAME.into()
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
@@ -74,14 +73,14 @@ impl ksni::Tray for LanMouseTray {
         use ksni::menu::*;
         vec![
             StandardItem {
-                label: "Open Lan Mouse".into(),
+                label: format!("Open {}", brand::APP_NAME),
                 activate: Box::new(|tray: &mut Self| tray.send(TrayEvent::Open)),
                 ..Default::default()
             }
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Quit Lan Mouse".into(),
+                label: format!("Quit {}", brand::APP_NAME),
                 activate: Box::new(|tray: &mut Self| tray.send(TrayEvent::Quit)),
                 ..Default::default()
             }
@@ -151,14 +150,18 @@ fn render_icon_pixmaps() -> Vec<ksni::Icon> {
 }
 
 fn render_icon_pixmap(size: i32) -> Option<ksni::Icon> {
-    let pixbuf =
-        match gdk_pixbuf::Pixbuf::from_resource_at_scale(APP_ICON_RESOURCE, size, size, true) {
-            Ok(pixbuf) => pixbuf,
-            Err(e) => {
-                log::warn!("failed to render tray icon at {size}px: {e}");
-                return None;
-            }
-        };
+    let pixbuf = match gdk_pixbuf::Pixbuf::from_resource_at_scale(
+        brand::APP_ICON_RESOURCE,
+        size,
+        size,
+        true,
+    ) {
+        Ok(pixbuf) => pixbuf,
+        Err(e) => {
+            log::warn!("failed to render tray icon at {size}px: {e}");
+            return None;
+        }
+    };
 
     let width = pixbuf.width();
     let height = pixbuf.height();
