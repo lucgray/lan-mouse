@@ -466,10 +466,13 @@ impl Window {
         keys.connect_key_pressed(glib::clone!(
             #[weak(rename_to = window)]
             self,
+            #[weak]
+            card,
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, _| {
-                if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::space {
+                if (key == gtk::gdk::Key::Return || key == gtk::gdk::Key::space) && card.has_focus()
+                {
                     window.reveal_client(handle);
                     glib::Propagation::Stop
                 } else {
