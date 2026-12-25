@@ -3,6 +3,27 @@ use std::fmt::{self, Display};
 pub mod diagnostics;
 pub mod error;
 pub mod scancode;
+
+/// Physical modifiers which can stay down across an edge crossing. Lock
+/// keys are synchronized separately and must never be replayed as presses.
+pub const HELD_MODIFIERS: &[scancode::Linux] = &[
+    scancode::Linux::KeyLeftShift,
+    scancode::Linux::KeyRightShift,
+    scancode::Linux::KeyLeftCtrl,
+    scancode::Linux::KeyRightCtrl,
+    scancode::Linux::KeyLeftAlt,
+    scancode::Linux::KeyRightalt,
+    scancode::Linux::KeyLeftMeta,
+    scancode::Linux::KeyRightmeta,
+];
+
+/// DISPLAY alone is also present on XWayland.
+pub fn native_x11_session() -> bool {
+    std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11")
+        && std::env::var_os("DISPLAY").is_some_and(|s| !s.is_empty())
+        && std::env::var_os("WAYLAND_DISPLAY").is_none_or(|s| s.is_empty())
+}
+
 static CLIPBOARD_SEQUENCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 pub fn clipboard_selection_changed() {
     CLIPBOARD_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

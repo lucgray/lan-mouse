@@ -131,6 +131,7 @@ pub struct Service {
     pending_frontend_events: VecDeque<FrontendEvent>,
     /// status of input capture (enabled / disabled)
     capture_status: Status,
+    shortcut_inhibit_missing: bool,
     /// status of input emulation (enabled / disabled)
     emulation_status: Status,
     /// keep track of registered connections to avoid duplicate barriers
@@ -327,6 +328,7 @@ impl Service {
             incoming_conn_info: Default::default(),
             incoming_conns: Default::default(),
             next_trigger_handle: 0,
+            shortcut_inhibit_missing: false,
             window_identifier,
             notified_once: HashSet::new(),
             disconnect_notified: HashMap::new(),
@@ -618,6 +620,13 @@ impl Service {
             FrontendRequest::SetDownloadDir(dir) => self.set_download_dir(dir),
             FrontendRequest::SetLanguage(lang) => self.set_language(lang),
             FrontendRequest::SetNotificationMode(mode) => self.set_notification_mode(mode),
+            FrontendRequest::SetSoftwareCursor(enabled) => {
+                self.config.set_software_cursor(enabled);
+                self.emulation
+                    .request_options(self.config.emulation_options());
+                self.save_config();
+                self.notify_settings();
+            }
             FrontendRequest::SetKeyRepeat { delay, interval } => {
                 self.set_key_repeat(delay, interval)
             }
@@ -690,8 +699,7 @@ impl Service {
         self.emulation
             .request_mouse_sensitivity_change(self.config.mouse_sensitivity());
         let options = self.config.emulation_options();
-        self.emulation
-            .request_key_repeat(options.key_repeat_delay, options.key_repeat_interval);
+        self.emulation.request_options(options);
         self.capture.set_remap(KeyRemap::new(
             self.config.remap_keys(),
             self.config.remap_chords(),
@@ -1074,10 +1082,17 @@ impl Service {
                 )));
             }
             ICaptureEvent::CaptureDisabled(_retry) => {
+                if std::mem::take(&mut self.shortcut_inhibit_missing) {
+                    self.notify_settings();
+                }
                 self.capture_status = Status::Disabled;
                 self.notify_frontend(FrontendEvent::CaptureStatus(self.capture_status));
             }
-            ICaptureEvent::CaptureEnabled(_retry) => {
+            ICaptureEvent::CaptureEnabled(_retry, missing) => {
+                if self.shortcut_inhibit_missing != missing {
+                    self.shortcut_inhibit_missing = missing;
+                    self.notify_settings();
+                }
                 self.capture_status = Status::Enabled;
                 self.notify_frontend(FrontendEvent::CaptureStatus(self.capture_status));
             }
@@ -1943,11 +1958,9 @@ impl Service {
     /// repeats themselves (Windows, macOS) and persisted for the rest
     fn set_key_repeat(&mut self, delay: u64, interval: u64) {
         log::info!("key repeat set to {delay}ms delay / {interval}ms interval");
-        self.emulation.request_key_repeat(
-            Duration::from_millis(delay),
-            Duration::from_millis(interval),
-        );
         self.config.set_key_repeat(Some(delay), Some(interval));
+        self.emulation
+            .request_options(self.config.emulation_options());
         self.save_config();
         self.notify_settings();
     }
@@ -1971,6 +1984,8 @@ impl Service {
     /// push the current settings to the frontend
     fn notify_settings(&mut self) {
         self.notify_frontend(FrontendEvent::Settings {
+            software_cursor: self.config.emulation_options().software_cursor,
+            shortcut_inhibit_missing: self.shortcut_inhibit_missing,
             clipboard_enabled: self.clipboard_enabled,
             invert_scroll: self.config.invert_scroll(),
             mouse_sensitivity: self.config.mouse_sensitivity(),
@@ -2369,7 +2384,8 @@ mod tests {
             let mut service = Service::new(config).await.unwrap();
             let retry = std::rc::Rc::new(crate::capture::CaptureRetryLease);
             let pending = std::rc::Rc::downgrade(&retry);
-            service.handle_capture_event(ICaptureEvent::CaptureEnabled(Some(retry.clone())));
+            service.handle_capture_event(ICaptureEvent::CaptureEnabled(Some(retry.clone()), true));
+            assert!(service.shortcut_inhibit_missing);
             service.pending_frontend_events.clear();
             service.handle_capture_event(ICaptureEvent::CaptureCleanupPending("activation stream closed unexpectedly".into(), Some(retry.clone())));
             assert!(matches!(service.capture_status, Status::Disabled));
@@ -2384,6 +2400,7 @@ mod tests {
                 message.contains("Input capture stopped") && message.contains("cleanup failed")));
             service.pending_frontend_events.clear();
             service.handle_capture_event(ICaptureEvent::CaptureDisabled(Some(retry)));
+            assert!(!service.shortcut_inhibit_missing);
             assert!(matches!(service.capture_status, Status::Disabled));
             assert!(pending.upgrade().is_none(), "Service releases the final retry owner after handling status");
             service.capture.terminate().await;

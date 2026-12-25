@@ -44,6 +44,7 @@ Most current desktop environments and operating systems are fully supported, thi
 - GNOME >= 45
 - KDE Plasma >= 6.1
 - Most wlroots based compositors, including Sway (>= 1.8), Hyprland and Wayfire
+- Native X11 desktops
 - Windows
 - MacOS
 
@@ -51,19 +52,34 @@ Most current desktop environments and operating systems are fully supported, thi
 ### Caveats / Known Issues
 
 > [!Important]
-> - **X11** currently only has support for input emulation, i.e. can only be used on the receiving end.
+> - **X11**: Native sessions can send and receive. Unless you select a backend,
+>   Mouskip prefers `x11` on desktops identified as native X11. Capture requires
+>   both pointer and keyboard grabs; receiving requires XTEST. If the session
+>   type is missing, set `capture_backend = "x11"` and `emulation_backend = "x11"`
+>   at the top level of `config.toml`. XWayland does not provide equivalent
+>   desktop-wide capture on Wayland.
 >
-> - **Sway / wlroots**: Wlroots based compositors without libei support on the receiving end currently do not handle modifier events on the client side.
-> This results in CTRL / SHIFT / ALT / SUPER keys not working with a sending device that is NOT using the `layer-shell` backend
+> - **Sway / wlroots**: The `wlroots` receiver uses its local keymap for Ctrl,
+>   Shift, Alt and Super even without libei. When both sides are held, releasing
+>   one keeps the other active. Windows and X11 senders also carry modifiers held
+>   while crossing an edge with the mouse. Right Alt may be AltGr depending
+>   on the receiver's layout.
 >
-> - **Wayfire**: If you are using [Wayfire](https://github.com/WayfireWM/wayfire), make sure to use a recent version (must be newer than October 23rd) and **add `shortcuts-inhibit` to the list of plugins in your wayfire config!**
-> Otherwise input capture will not work.
+> - **Wayfire**: Without shortcut inhibition, `layer-shell` still requests keyboard
+>   focus and pointer lock, but desktop shortcuts may stay local. Check
+>   **Preferences → Input** or the log for a warning. To request forwarding,
+>   append `shortcuts-inhibit` to the existing `plugins` list under `[core]` in
+>   `wayfire.ini` and restart Wayfire. The compositor decides which shortcuts
+>   it allows to pass through.
 >
-> - **Windows**: The mouse cursor will be invisible when sending input to a Windows system if
-> there is no real mouse connected to the machine. As a workaround, enable
-> *Settings → Bluetooth & devices → Mouse → Mouse keys* ("Control your mouse with a keypad")
-> on the Windows machine — Windows then shows and moves a cursor even without a
-> physical mouse attached.
+> - **Windows**: Only the system cursor is used by default. If a receiver without
+>   a physical mouse has no visible pointer, enable **Preferences → Input →
+>   Software cursor** on that receiver or set `software_cursor = true` at the
+>   top level of `config.toml`. The arrow appears only during remote control
+>   while the system pointer is hidden. It disappears when the pointer returns,
+>   control ends or the switch is turned off. Apps that hide the pointer may
+>   also trigger it. Exclusive full-screen and secure desktops may not display it.
+>   Mouskip does not change Windows Mouse Keys settings.
 
 For more detailed information about os support see [Detailed OS Support](#detailed-os-support)
 
@@ -82,7 +98,8 @@ sudo usermod -aG lan-mouse <username>
 echo 'KERNEL=="uinput", GROUP="lan-mouse"' | sudo tee /lib/udev/rules.d/05-lan-mouse.rules
 ```
 
-Log out and back in (or reboot) for the group change to take effect. When
+Log out and back in (or reboot) for the group change to take effect. Outside
+identified native X11 sessions, when
 `/dev/uinput` is accessible, the `evdev` backend is preferred automatically; if it
 is not accessible, Mouskip falls back to the other emulation backends. It can
 also be selected explicitly with `--emulation-backend evdev` or via
@@ -516,8 +533,9 @@ Support so far:
 | | reports its own crossings (sending) | applies an incoming position (receiving) |
 |---|---|---|
 | macOS | yes | yes |
-| Windows | yes | not yet — falls back to the edge's midpoint |
-| X11 / Wayland | not yet — falls back to the edge's midpoint | not yet — falls back to the edge's midpoint |
+| Windows | yes | yes, relative to the virtual desktop |
+| Native X11 | yes | yes, relative to the X screen |
+| Wayland | depends on capture backend | compositor-controlled without absolute positioning |
 
 Falling back just means that side behaves as before this existed; nothing
 breaks, the position simply isn't preserved on that leg of the crossing.
@@ -581,7 +599,7 @@ the local machine itself is unaffected.
 The GTK frontend's Preferences window (hamburger menu → Preferences)
 covers the day-to-day settings: UI language, notifications,
 clipboard sharing, download folder, scroll inversion, mouse
-sensitivity, key-repeat timing, and the listen port. Changes are
+sensitivity, the Windows software cursor, key-repeat timing, and the listen port. Changes are
 applied live where the backends support it and persisted to
 `config.toml`.
 
@@ -644,7 +662,7 @@ The directory is created if it does not exist.
 - [x] MacOS Input Capture
 - [x] Windows Input Capture
 - [x] Encryption
-- [ ] X11 Input Capture
+- [x] Native X11 input capture
 - [ ] Latency measurement and visualization
 - [ ] Bandwidth usage measurement and visualization
 - [x] Clipboard support
@@ -688,10 +706,10 @@ The following sections detail the emulation and capture backends provided by lan
 | Wayland (Gnome)           |                          | yes       |                          |                                        |     |
 | Windows                   |                          |                          | yes       |                                        |     |
 | MacOS                     |                          |                          |                          |   yes                   |     |
-| X11                       |                          |                          |                          |                                        | WIP |
+| Native X11                |                          |                          |                          |                                        | yes |
 
 - `layer-shell`: This backend creates a single pixel wide window on the edges of Displays to capture the cursor using the [layer-shell protocol](https://wayland.app/protocols/wlr-layer-shell-unstable-v1).
 - `libei`: This backend uses [libei](https://gitlab.freedesktop.org/libinput/libei) and is supported by GNOME >= 45 or KDE Plasma >= 6.1.
 - `windows`: Backend for input capture on Windows.
 - `macos`: Backend for input capture on MacOS.
-- `x11`: TODO (not yet supported)
+- `x11`: Triggers at X screen edges and starts sending only after grabbing both keyboard and pointer.

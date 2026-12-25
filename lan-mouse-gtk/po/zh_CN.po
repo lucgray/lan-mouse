@@ -169,6 +169,18 @@ msgstr "选择…"
 msgid "Input"
 msgstr "输入"
 
+msgid "Software cursor"
+msgstr "软件光标"
+
+msgid "Show an arrow when Windows hides the pointer during remote control, even in full-screen apps."
+msgstr "远程控制时，如果 Windows 隐藏了指针，就显示一个箭头。全屏应用中也会显示。"
+
+msgid "Some shortcuts may stay on this desktop"
+msgstr "部分快捷键可能仍由本机处理"
+
+msgid "Shortcut inhibition is unavailable. On Wayfire, add shortcuts-inhibit to [core] plugins and restart Wayfire."
+msgstr "当前桌面不支持抑制快捷键。使用 Wayfire 时，请在 [core] 的 plugins 列表中加入 shortcuts-inhibit，然后重启 Wayfire。"
+
 #. resources/settings_window.ui
 msgid "Invert scrolling"
 msgstr "反转滚动"

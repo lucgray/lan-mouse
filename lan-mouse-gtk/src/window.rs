@@ -802,6 +802,11 @@ impl Window {
             self,
             move |enabled| window.request(FrontendRequest::SetClipboardEnabled(enabled))
         ));
+        settings_window.connect_software_cursor_toggled(clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |enabled| window.request(FrontendRequest::SetSoftwareCursor(enabled))
+        ));
         settings_window.connect_invert_scroll_toggled(clone!(
             #[weak(rename_to = window)]
             self,
@@ -1239,6 +1244,8 @@ mod recovery_tests {
             Default::default(),
         );
         window.update_settings(SettingsValues {
+            software_cursor: true,
+            shortcut_inhibit_missing: false,
             clipboard_enabled: false,
             invert_scroll: true,
             mouse_sensitivity: 0.5,
@@ -1267,6 +1274,7 @@ mod recovery_tests {
             let settings = window.imp().settings.borrow();
             assert!(!settings.clipboard_enabled);
             assert!(settings.invert_scroll);
+            assert!(settings.software_cursor);
             assert_eq!(settings.mouse_sensitivity, 0.5);
             assert_eq!(settings.download_dir, "/downloads");
             assert_eq!(settings.port, 4321);

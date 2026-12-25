@@ -20,6 +20,8 @@ glib::wrapper! {
 pub struct SettingsValues {
     pub clipboard_enabled: bool,
     pub invert_scroll: bool,
+    pub software_cursor: bool,
+    pub shortcut_inhibit_missing: bool,
     pub mouse_sensitivity: f64,
     pub download_dir: String,
     /// the daemon's listen port
@@ -45,6 +47,7 @@ pub(crate) const NOTIFICATION_MODES: [&str; 3] = ["app", "system", "both"];
 impl SettingsWindow {
     pub(crate) fn new() -> Self {
         let this: Self = Object::builder().build();
+        this.imp().software_cursor_row.set_visible(cfg!(windows));
         this.imp()
             .version_row
             .set_subtitle(env!("CARGO_PKG_VERSION"));
@@ -54,6 +57,7 @@ impl SettingsWindow {
     pub(crate) fn set_daemon_available(&self, available: bool) {
         self.imp().clipboard_switch.set_sensitive(available);
         self.imp().invert_scroll_switch.set_sensitive(available);
+        self.imp().software_cursor_switch.set_sensitive(available);
         self.imp().sensitivity_spin.set_sensitive(available);
         self.imp().download_dir_button.set_sensitive(available);
         self.imp().language_row.set_sensitive(available);
@@ -68,6 +72,12 @@ impl SettingsWindow {
     pub(crate) fn update_values(&self, values: &SettingsValues) {
         let updating = self.imp().updating.clone();
         updating.set(true);
+        self.imp()
+            .software_cursor_switch
+            .set_active(values.software_cursor);
+        self.imp()
+            .shortcut_warning
+            .set_visible(values.shortcut_inhibit_missing);
         self.imp()
             .clipboard_switch
             .set_active(values.clipboard_enabled);
@@ -208,6 +218,17 @@ impl SettingsWindow {
             });
     }
 
+    pub(crate) fn connect_software_cursor_toggled(&self, f: impl Fn(bool) + 'static) {
+        let updating = self.imp().updating.clone();
+        self.imp()
+            .software_cursor_switch
+            .connect_active_notify(move |switch| {
+                if !updating.get() {
+                    f(switch.is_active());
+                }
+            });
+    }
+
     pub(crate) fn connect_invert_scroll_toggled(&self, f: impl Fn(bool) + 'static) {
         let updating = self.imp().updating.clone();
         self.imp()
@@ -229,4 +250,35 @@ impl SettingsWindow {
                 }
             });
     }
+}
+
+#[test]
+#[ignore = "requires a GTK display; run separately without presenting a window"]
+fn desktop_controls_follow_daemon_without_echo() {
+    use std::cell::Cell;
+    adw::init().unwrap();
+    gio::resources_register_include!("lan-mouse.gresource").unwrap();
+    let window = SettingsWindow::new();
+    let imp = window.imp();
+    let change = Rc::new(Cell::new(None));
+    let observed = change.clone();
+    window.connect_software_cursor_toggled(move |value| observed.set(Some(value)));
+    assert_eq!(imp.software_cursor_row.get_visible(), cfg!(windows));
+    assert!(!imp.software_cursor_switch.is_active());
+    assert!(!imp.shortcut_warning.get_visible());
+    window.update_values(&SettingsValues {
+        software_cursor: true,
+        shortcut_inhibit_missing: true,
+        ..Default::default()
+    });
+    assert!(imp.software_cursor_switch.is_active());
+    assert!(imp.shortcut_warning.get_visible());
+    assert_eq!(change.get(), None);
+    imp.software_cursor_switch.set_active(false);
+    assert_eq!(change.get(), Some(false));
+    window.update_values(&SettingsValues::default());
+    assert!(!imp.shortcut_warning.get_visible());
+    window.set_daemon_available(false);
+    assert!(!imp.software_cursor_switch.is_sensitive());
+    window.destroy();
 }

@@ -34,6 +34,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::{Emulation, EmulationHandle, EmulationOptions, Position};
 
+mod cursor;
+
 // Desktop access rights for input injection
 // GENERIC_WRITE (0x40000000) + DESKTOP_CREATEWINDOW (0x0002) + DESKTOP_HOOKCONTROL (0x0008)
 // DF_ALLOWOTHERACCOUNTHOOK (0x0001) allows accessing desktops owned by other accounts
@@ -55,6 +57,7 @@ pub(crate) struct WindowsEmulation {
     options: EmulationOptions,
     meta_pressed: bool,
     motion_remainders: MotionRemainders,
+    cursor: cursor::SoftwareCursor,
 }
 
 impl WindowsEmulation {
@@ -65,6 +68,7 @@ impl WindowsEmulation {
             options,
             meta_pressed: false,
             motion_remainders: MotionRemainders::default(),
+            cursor: cursor::SoftwareCursor::default(),
         })
     }
 }
@@ -142,10 +146,12 @@ impl Emulation for WindowsEmulation {
     }
 
     async fn destroy(&mut self, handle: EmulationHandle) {
+        self.cursor.leave(handle);
         self.motion_remainders.remove(handle);
     }
 
     async fn terminate(&mut self) {
+        self.cursor = cursor::SoftwareCursor::default();
         self.motion_remainders.clear();
         self.kill_repeat_task();
         self.repeat_target = RepeatTarget::default();
@@ -156,7 +162,13 @@ impl Emulation for WindowsEmulation {
         self.options.key_repeat_interval = interval;
     }
 
-    async fn warp(&mut self, _handle: EmulationHandle, pos: Position, t: f64) {
+    fn set_software_cursor(&mut self, enabled: bool) {
+        self.options.software_cursor = enabled;
+        self.cursor.update(enabled);
+    }
+
+    async fn warp(&mut self, handle: EmulationHandle, pos: Position, t: f64) {
+        self.cursor.enter(handle, self.options.software_cursor);
         let Some((x, y)) = warp_target(pos, t) else {
             log::warn!("could not determine virtual screen bounds for cursor warp");
             return;

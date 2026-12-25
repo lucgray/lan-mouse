@@ -18,8 +18,8 @@ use x11::xlib::{
     Display, False, GrabModeAsync, GrabSuccess, KeyPress, KeyRelease, MotionNotify,
     PointerMotionMask, True, Window, XButtonEvent, XCloseDisplay, XDefaultRootWindow,
     XDefaultScreen, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XGrabKeyboard, XGrabPointer,
-    XKeyEvent, XMotionEvent, XNextEvent, XPending, XQueryPointer, XSync, XUngrabKeyboard,
-    XUngrabPointer, XWarpPointer,
+    XKeyEvent, XMotionEvent, XNextEvent, XPending, XQueryKeymap, XQueryPointer, XSync,
+    XUngrabKeyboard, XUngrabPointer, XWarpPointer,
 };
 
 use input_event::{Event, KeyboardEvent, PointerEvent};
@@ -347,6 +347,7 @@ impl Stream for X11InputCapture {
 // ── Event loop ────────────────────────────────────────────────────────────────
 
 fn run_event_loop(mut state: X11State) {
+    state.prev_pos = query_pointer(&state);
     loop {
         if state.stopping.load(Ordering::Acquire) || !state.event_tx.available() {
             return;
@@ -500,6 +501,26 @@ fn warp_native_pointer(state: &mut X11State, entry: (i32, i32)) {
 
 fn do_grab(state: &mut X11State, pos: Position, entry: (i32, i32)) {
     do_grab_with(state, pos, entry, &NATIVE_GRAB_OPS);
+    if state.active_client != Some(pos) {
+        return;
+    }
+    let mut keys = [0; 32];
+    // SAFETY: XQueryKeymap writes the 256-key bitmap into 32 bytes on this connection.
+    unsafe { XQueryKeymap(state.display, keys.as_mut_ptr()) };
+    for &key in input_event::HELD_MODIFIERS {
+        let code = key as usize + 8;
+        if keys[code / 8] as u8 & (1 << (code % 8)) != 0 && state.active_client == Some(pos) {
+            send_event(
+                state,
+                pos,
+                CaptureEvent::Input(Event::Keyboard(KeyboardEvent::Key {
+                    time: 0,
+                    key: key as u32,
+                    state: 1,
+                })),
+            );
+        }
+    }
 }
 
 fn do_grab_with(state: &mut X11State, pos: Position, entry: (i32, i32), ops: &GrabOps) {
@@ -532,13 +553,15 @@ fn do_grab_with(state: &mut X11State, pos: Position, entry: (i32, i32), ops: &Gr
         do_release(state);
         return;
     }
-    (ops.warp)(state, entry);
+    // The server clamps coordinates at the edge. Use an interior origin
+    // for relative motion, keeping the crossing point for release.
+    state.entry_point = entry;
+    state.active_client = Some(pos);
+    (ops.warp)(state, motion_origin(state));
     if state.stopping.load(Ordering::Acquire) {
         do_release(state);
         return;
     }
-    state.entry_point = entry;
-    state.active_client = Some(pos);
     let t = match pos {
         Position::Left | Position::Right => {
             normalized_cross_axis(entry.1 as f64, 0.0, state.screen_h as f64)
@@ -562,6 +585,24 @@ fn release_native_grabs(state: &mut X11State) {
 }
 
 fn do_release(state: &mut X11State) {
+    if let Some(pos) = state.active_client {
+        let (x, y) = state.entry_point;
+        let t = match pos {
+            Position::Left | Position::Right => {
+                normalized_cross_axis(y as f64, 0.0, state.screen_h as f64)
+            }
+            Position::Top | Position::Bottom => {
+                normalized_cross_axis(x as f64, 0.0, state.screen_w as f64)
+            }
+        };
+        do_release_to(state, t);
+    } else {
+        // Partial grab: roll back without moving the pointer.
+        finish_release(state);
+    }
+}
+
+fn finish_release(state: &mut X11State) {
     (state.release_grabs)(state);
     log::debug!("x11: released pointer (was {:?})", state.active_client);
     state.event_tx.discard_pending();
@@ -577,7 +618,7 @@ fn do_release_to(state: &mut X11State, t: f64) {
     // from the returned coordinates rather than the old entry point.
     (state.warp_pointer)(state, target);
     state.prev_pos = target;
-    do_release(state);
+    finish_release(state);
 }
 
 fn send_event(state: &mut X11State, pos: Position, event: CaptureEvent) {
@@ -636,19 +677,25 @@ fn handle_event(state: &mut X11State, ev: XEvent) {
     }
 }
 
+fn motion_origin(state: &X11State) -> (i32, i32) {
+    (state.screen_w / 2, state.screen_h / 2)
+}
+
 fn handle_motion(state: &mut X11State, m: XMotionEvent) {
-    let curr = (m.x_root, m.y_root);
-    let entry = state.entry_point;
+    let entry = motion_origin(state);
+    if (m.x_root, m.y_root) == entry {
+        return;
+    }
+    // Multiple MotionNotify events can precede a single warp. Sample
+    // once from the server instead of summing their absolute positions.
+    let curr = query_pointer(state);
     let dx = (curr.0 - entry.0) as f64;
     let dy = (curr.1 - entry.1) as f64;
     // Skip warp-back echo events (XWarpPointer generates a synthetic MotionNotify)
     if dx == 0.0 && dy == 0.0 {
         return;
     }
-    unsafe {
-        XWarpPointer(state.display, 0, state.root, 0, 0, 0, 0, entry.0, entry.1);
-        XFlush(state.display);
-    }
+    (state.warp_pointer)(state, entry);
     if let Some(pos) = state.active_client {
         send_event(
             state,
@@ -750,6 +797,74 @@ fn x11_pointer_button_event(button: u32, pressed: u32) -> Option<PointerEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires an isolated 800x600 Xvfb display, never a user session"]
+    async fn xvfb_crossing() {
+        use futures::StreamExt;
+        let display = std::env::var("MOUSKIP_TEST_XVFB").unwrap();
+        assert_eq!(std::env::var("DISPLAY").unwrap(), display);
+        assert!(input_event::native_x11_session());
+        static DRIVER: AtomicBool = AtomicBool::new(false);
+        let (event_tx, _events) = x11_channel();
+        let (_requests, request_rx) = mpsc::channel(1);
+        let mut driver = initialize_native(WorkerConfig {
+            event_tx,
+            request_rx,
+            stopping: Arc::new(AtomicBool::new(false)),
+            lease: WorkerLease::acquire(&DRIVER).unwrap(),
+        })
+        .unwrap();
+        assert_eq!((driver.screen_w, driver.screen_h), (800, 600));
+        warp_native_pointer(&mut driver, (400, 300));
+        let ctrl = input_event::scancode::Linux::KeyLeftCtrl as u32;
+        // SAFETY: a separate X connection drives the isolated test server.
+        unsafe {
+            x11::xtest::XTestFakeKeyEvent(driver.display, ctrl + 8, 1, 0);
+            XSync(driver.display, False);
+        }
+        let mut capture = X11InputCapture::new().await.unwrap();
+        capture.create(Position::Right).await.unwrap();
+        warp_native_pointer(&mut driver, (799, 150));
+        tokio::time::timeout(Duration::from_secs(3), async {
+            assert!(matches!(
+                capture.next().await,
+                Some(Ok((Position::Right, CaptureEvent::Begin(0.25))))
+            ));
+            assert!(
+                matches!(capture.next().await, Some(Ok((_, CaptureEvent::Input(Event::Keyboard(
+                KeyboardEvent::Key { key, state: 1, .. }
+            ))))) if key == ctrl)
+            );
+            assert_eq!(query_pointer(&driver), (400, 300));
+            warp_native_pointer(&mut driver, (415, 300));
+            assert!(matches!(
+                capture.next().await,
+                Some(Ok((
+                    _,
+                    CaptureEvent::Input(Event::Pointer(PointerEvent::Motion {
+                        dx: 15.0,
+                        dy: 0.0,
+                        ..
+                    }))
+                )))
+            ));
+            unsafe {
+                x11::xtest::XTestFakeKeyEvent(driver.display, ctrl + 8, 0, 0);
+                XSync(driver.display, False);
+            }
+            assert!(
+                matches!(capture.next().await, Some(Ok((_, CaptureEvent::Input(Event::Keyboard(
+                KeyboardEvent::Key { key, state: 0, .. }
+            ))))) if key == ctrl)
+            );
+            capture.release_to(0.75).await.unwrap();
+            capture.terminate().await.unwrap();
+            assert_eq!(query_pointer(&driver), (783, 449));
+        })
+        .await
+        .unwrap();
+    }
 
     fn button_fixture() -> (X11State, HookReceiver) {
         let (event_tx, event_rx) = x11_channel();
@@ -1255,7 +1370,10 @@ mod tests {
                 prepare: |_| {},
                 pointer: |_| GrabSuccess,
                 keyboard,
-                warp: |state, _| state.warp_calls += 1,
+                warp: |state, origin| {
+                    assert_eq!(origin, (50, 50));
+                    state.warp_calls += 1;
+                },
             };
             do_grab_with(&mut state, Position::Left, (0, 25), &ops);
             assert_eq!(state.active_client, None);

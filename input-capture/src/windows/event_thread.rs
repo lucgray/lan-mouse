@@ -18,7 +18,8 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::core::{PCWSTR, w};
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LCONTROL, VK_NUMLOCK, VK_RMENU, VK_SCROLL,
+    GetAsyncKeyState, GetKeyState, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LCONTROL, VK_LMENU,
+    VK_LSHIFT, VK_LWIN, VK_NUMLOCK, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SCROLL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DispatchMessageW, EDD_GET_DEVICE_INTERFACE_NAME, GetCursorPos,
@@ -169,9 +170,14 @@ thread_local! {
     /// release was already sent and the matching physical key-up must be
     /// swallowed rather than forwarded
     static FAKE_LCTRL: Cell<bool> = const { Cell::new(false) };
+    // These presses also reached the local app before the edge crossing.
+    static LOCAL_MODIFIERS: RefCell<HashSet<u32>> = RefCell::new(HashSet::new());
+    static LOCAL_CTRL_TIME: Cell<Option<u32>> = const { Cell::new(None) };
+    static LOCAL_ALTGR: Cell<bool> = const { Cell::new(false) };
 }
 
 fn reset_key_tracking() {
+    LOCAL_MODIFIERS.with_borrow_mut(HashSet::clear);
     LCTRL_FORWARDED.take();
     FAKE_LCTRL.take();
 }
@@ -366,9 +372,46 @@ fn check_client_activation(wparam: WPARAM, lparam: LPARAM) -> bool {
     let active = ACTIVE_CLIENT.get().expect("active client");
     if send_event(active, CaptureEvent::Begin(t)) {
         send_lock_state(active);
+        send_held_modifiers(active, |vk| {
+            // SAFETY: only the high (currently down) bit is used.
+            unsafe { GetAsyncKeyState(i32::from(vk.0)) < 0 }
+        });
     }
 
     ret
+}
+
+fn send_held_modifiers(pos: Position, down: impl Fn(VIRTUAL_KEY) -> bool) {
+    let altgr = LOCAL_ALTGR.take() && down(VK_RMENU);
+    LOCAL_CTRL_TIME.take();
+    for (vk, key) in [
+        (VK_LSHIFT, Linux::KeyLeftShift),
+        (VK_RSHIFT, Linux::KeyRightShift),
+        (VK_LCONTROL, Linux::KeyLeftCtrl),
+        (VK_RCONTROL, Linux::KeyRightCtrl),
+        (VK_LMENU, Linux::KeyLeftAlt),
+        (VK_RMENU, Linux::KeyRightalt),
+        (VK_LWIN, Linux::KeyLeftMeta),
+        (VK_RWIN, Linux::KeyRightmeta),
+    ] {
+        if !down(vk) || ACTIVE_CLIENT.get() != Some(pos) {
+            continue;
+        }
+        let key = key as u32;
+        LOCAL_MODIFIERS.with_borrow_mut(|held| held.insert(key));
+        if altgr && vk == VK_LCONTROL {
+            FAKE_LCTRL.set(true);
+            continue;
+        }
+        let event = KeyboardEvent::Key {
+            time: 0,
+            key,
+            state: 1,
+        };
+        if !send_event(pos, CaptureEvent::Input(Event::Keyboard(event))) {
+            break;
+        }
+    }
 }
 
 /// Push this machine's lock-key state to the client so the receiver's
@@ -498,6 +541,15 @@ unsafe extern "system" fn kybrd_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
     }
     /* get active client if any */
     let Some(client) = ACTIVE_CLIENT.get() else {
+        let hook = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+        let vk = VIRTUAL_KEY(hook.vkCode as u16);
+        let down = matches!(wparam.0, w if w == WM_KEYDOWN as usize || w == WM_SYSKEYDOWN as usize);
+        if vk == VK_LCONTROL || vk == VK_CONTROL {
+            LOCAL_CTRL_TIME.set(down.then_some(hook.time));
+            LOCAL_ALTGR.set(false);
+        } else if vk == VK_RMENU {
+            LOCAL_ALTGR.set(down && LOCAL_CTRL_TIME.get() == Some(hook.time));
+        }
         /* no client active: the keys belong to this machine, unless
          * they complete an enter-bind */
         if check_enter_bind(wparam, lparam) {
@@ -542,6 +594,10 @@ unsafe extern "system" fn kybrd_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
     } else if is_up && (vk == VK_LCONTROL || vk == VK_CONTROL) {
         LCTRL_FORWARDED.take();
         if FAKE_LCTRL.take() {
+            if LOCAL_MODIFIERS.with_borrow_mut(|held| held.remove(&(Linux::KeyLeftCtrl as u32))) {
+                // AltGr was pressed locally before entry, not on the peer.
+                return CallNextHookEx(None, ncode, wparam, lparam);
+            }
             /* the compensating release for AltGr's synthetic control
              * press was already sent */
             return LRESULT(1);
@@ -563,7 +619,9 @@ unsafe extern "system" fn kybrd_proc(ncode: i32, wparam: WPARAM, lparam: LPARAM)
                 .contains(windows::Win32::UI::WindowsAndMessaging::LLKHF_INJECTED),
         );
     }
-    if !send_event(client, CaptureEvent::Input(Event::Keyboard(key_event))) {
+    let local_release = matches!(key_event, KeyboardEvent::Key { key, state: 0, .. }
+        if LOCAL_MODIFIERS.with_borrow_mut(|held| held.remove(&key)));
+    if !send_event(client, CaptureEvent::Input(Event::Keyboard(key_event))) || local_release {
         return CallNextHookEx(None, ncode, wparam, lparam);
     }
 
@@ -818,6 +876,45 @@ fn to_mouse_event(wparam: WPARAM, lparam: LPARAM) -> Option<PointerEvent> {
 #[cfg(test)]
 mod overload_tests {
     use super::*;
+
+    #[test]
+    fn edge_carries_only_held_modifiers_and_resets_local_ownership() {
+        let (tx, _rx) = super::super::event_queue::channel();
+        EVENT_TX.replace(Some(tx));
+        ACTIVE_CLIENT.set(Some(Position::Left));
+        send_held_modifiers(Position::Left, |vk| vk == VK_RCONTROL || vk == VK_LWIN);
+        LOCAL_MODIFIERS.with_borrow(|keys| {
+            assert_eq!(
+                *keys,
+                HashSet::from([Linux::KeyRightCtrl as u32, Linux::KeyLeftMeta as u32])
+            );
+        });
+        release_capture(None);
+        assert!(LOCAL_MODIFIERS.with_borrow(HashSet::is_empty));
+        EVENT_TX.take();
+    }
+
+    #[test]
+    fn preexisting_altgr_does_not_send_a_synthetic_ctrl_press() {
+        let (tx, mut rx) = super::super::event_queue::channel();
+        EVENT_TX.replace(Some(tx));
+        ACTIVE_CLIENT.set(Some(Position::Left));
+        LOCAL_ALTGR.set(true);
+        send_held_modifiers(Position::Left, |vk| vk == VK_LCONTROL || vk == VK_RMENU);
+        let mut cx = std::task::Context::from_waker(futures::task::noop_waker_ref());
+        let std::task::Poll::Ready(Some(Ok((
+            _,
+            CaptureEvent::Input(Event::Keyboard(KeyboardEvent::Key { key, state: 1, .. })),
+        )))) = rx.poll_recv(&mut cx)
+        else {
+            panic!("expected right Alt");
+        };
+        assert_eq!(key, Linux::KeyRightalt as u32);
+        assert!(rx.poll_recv(&mut cx).is_pending());
+        assert!(FAKE_LCTRL.get());
+        release_capture(None);
+        EVENT_TX.take();
+    }
 
     #[test]
     fn full_critical_queue_releases_local_input_and_notifies_consumer() {

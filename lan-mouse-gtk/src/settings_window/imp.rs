@@ -14,6 +14,12 @@ pub struct SettingsWindow {
     #[template_child]
     pub invert_scroll_switch: TemplateChild<Switch>,
     #[template_child]
+    pub software_cursor_row: TemplateChild<ActionRow>,
+    #[template_child]
+    pub software_cursor_switch: TemplateChild<Switch>,
+    #[template_child]
+    pub shortcut_warning: TemplateChild<ActionRow>,
+    #[template_child]
     pub sensitivity_spin: TemplateChild<SpinButton>,
     #[template_child]
     pub download_dir_row: TemplateChild<ActionRow>,

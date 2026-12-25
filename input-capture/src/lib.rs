@@ -355,6 +355,10 @@ impl InputCapture {
         self.capture.set_enter_binds(binds);
     }
 
+    pub fn shortcut_inhibit_missing(&self) -> bool {
+        self.capture.shortcut_inhibit_missing()
+    }
+
     fn update_pressed_keys(&mut self, key: u32, state: u8) {
         if let Ok(scancode) = scancode::Linux::try_from(key) {
             log::debug!("key: {key}, state: {state}, scancode: {scancode:?}");
@@ -500,6 +504,10 @@ trait Capture: Stream<Item = Result<(Position, CaptureEvent), CaptureError>> + U
     /// portal) keeps the default no-op, which leaves entering a
     /// client to edge crossings only.
     fn set_enter_binds(&mut self, _binds: HashMap<Position, Vec<scancode::Linux>>) {}
+
+    fn shortcut_inhibit_missing(&self) -> bool {
+        false
+    }
 }
 
 fn route_handles(
@@ -554,6 +562,8 @@ async fn create(
     Box<dyn Capture<Item = Result<(Position, CaptureEvent), CaptureError>>>,
     CaptureCreationError,
 > {
+    #[cfg(x11)]
+    let backend = backend.or_else(|| input_event::native_x11_session().then_some(Backend::X11));
     if let Some(backend) = backend {
         let b = create_backend(backend, window_identifier).await;
         if b.is_ok() {

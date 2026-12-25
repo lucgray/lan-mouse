@@ -71,7 +71,7 @@ pub(crate) enum ICaptureEvent {
     /// Cleanup is still owned by this attempt; capture cannot resume yet.
     CaptureCleanupPending(String, Option<Rc<CaptureRetryLease>>),
     /// capture enabled
-    CaptureEnabled(Option<Rc<CaptureRetryLease>>),
+    CaptureEnabled(Option<Rc<CaptureRetryLease>>, bool),
     /// A (new) client was entered.
     /// In contrast to [`ICaptureEvent::CaptureBegin`] this
     /// event is only triggered when the capture was
@@ -412,7 +412,7 @@ impl CaptureTask {
 
         let _capture_guard = DropGuard::new(
             self.event_tx.clone(),
-            ICaptureEvent::CaptureEnabled(self.retry.clone()),
+            ICaptureEvent::CaptureEnabled(self.retry.clone(), capture.shortcut_inhibit_missing()),
             ICaptureEvent::CaptureDisabled(self.retry.clone()),
         );
 
@@ -527,8 +527,11 @@ impl CaptureTask {
                             log::info!("client {handle} acknowledged the connection!");
                             self.state = State::Sending;
                             notify(&self.event_tx, ICaptureEvent::ClientReady(handle));
-                            if let Some(mods) = self.pending_modifiers.take() {
-                                self.forward_input(capture, ProtoEvent::Input(Event::Keyboard(mods)), handle).await?;
+                            let inputs = entry_modifiers(self.pending_modifiers.take(), &mut self.remap, |key| capture.keys_pressed(&[key]));
+                            for input in inputs {
+                                if !self.forward_input(capture, ProtoEvent::Input(input), handle).await? {
+                                    break;
+                                }
                             }
                         }
                         // client disconnected
@@ -1100,6 +1103,28 @@ fn to_proto_pos(pos: input_capture::Position) -> lan_mouse_proto::Position {
     }
 }
 
+/// Apply the last mask first (Windows sends lock bits only), then restore
+/// physical modifiers still held at Ack. Do not replay typing or taps.
+fn entry_modifiers(
+    snapshot: Option<KeyboardEvent>,
+    remap: &mut KeyRemap,
+    held: impl Fn(scancode::Linux) -> bool,
+) -> Vec<Event> {
+    let mut inputs = snapshot
+        .map(|mods| remap.apply(Event::Keyboard(mods)))
+        .unwrap_or_default();
+    for &key in input_event::HELD_MODIFIERS {
+        if held(key) {
+            inputs.extend(remap.apply(Event::Keyboard(KeyboardEvent::Key {
+                time: 0,
+                key: key as u32,
+                state: 1,
+            })));
+        }
+    }
+    inputs
+}
+
 fn notify<T>(tx: &Sender<T>, event: T) {
     if tx.send(event).is_err() {
         log::debug!("service channel closed, dropping capture notification");
@@ -1130,6 +1155,30 @@ impl<T> Drop for DropGuard<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ack_restores_only_held_modifiers_through_key_remapping() {
+        use scancode::Linux::{KeyA, KeyLeftCtrl, KeyLeftMeta};
+        let mut remap = KeyRemap::new(HashMap::from([(KeyLeftMeta, KeyLeftCtrl)]), vec![]);
+        let snapshot = KeyboardEvent::Modifiers {
+            depressed: 0,
+            latched: 0,
+            locked: 16,
+            group: 0,
+        };
+        let events = entry_modifiers(Some(snapshot), &mut remap, |k| {
+            k == KeyLeftMeta || k == KeyA
+        });
+        assert_eq!(events.len(), 2);
+        assert!(matches!(
+            events[0],
+            Event::Keyboard(KeyboardEvent::Modifiers { locked: 16, .. })
+        ));
+        assert!(
+            matches!(events[1], Event::Keyboard(KeyboardEvent::Key { key, state: 1, .. }) if key == KeyLeftCtrl as u32)
+        );
+        assert!(entry_modifiers(None, &mut remap, |_| false).is_empty());
+    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn stale_handle_event_preserves_current_capture_without_panicking() {
@@ -1683,7 +1732,7 @@ mod tests {
                 let run = task.do_capture();
                 tokio::pin!(run);
                 let enabled = tokio::select! { _ = &mut run => panic!("backend must stay active"), e = events.recv() => e.unwrap() };
-                assert!(matches!(enabled, ICaptureEvent::CaptureEnabled(Some(_))));
+                assert!(matches!(enabled, ICaptureEvent::CaptureEnabled(Some(_), false)));
                 drop(enabled);
                 source.reenable();
                 assert!(futures::FutureExt::now_or_never(requests.recv()).is_none());

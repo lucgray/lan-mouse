@@ -43,7 +43,7 @@ pub(crate) struct Emulation {
     request_tx: Sender<EmulationRequest>,
     input_config: Cell<InputConfig>,
     config_updates: ConfigUpdates<InputConfig>,
-    repeat_updates: ConfigUpdates<EmulationOptions>,
+    option_updates: ConfigUpdates<EmulationOptions>,
     reenable_pending: RefCell<std::rc::Weak<ReenableLease>>,
     event_rx: Receiver<EmulationEvent>,
     clipboard_tx: tokio::sync::mpsc::Sender<ClipboardRequest>,
@@ -173,7 +173,7 @@ pub(crate) struct ReenableLease;
 
 enum EmulationRequest {
     FileConnection(SocketAddr, tokio::sync::oneshot::Sender<Option<ArcConn>>),
-    SetKeyRepeat(Rc<Cell<EmulationOptions>>),
+    SetOptions(Rc<Cell<EmulationOptions>>),
     Reenable(Rc<ReenableLease>),
     /// release the peer's capture, handing the cursor back at the
     /// given normalized cross-axis position
@@ -215,7 +215,7 @@ impl Emulation {
             request_tx,
             input_config: Cell::new(input_config),
             config_updates: Default::default(),
-            repeat_updates: Default::default(),
+            option_updates: Default::default(),
             reenable_pending: Default::default(),
             event_rx,
             clipboard_tx,
@@ -332,12 +332,9 @@ impl Emulation {
         *self.port_requests.borrow()
     }
 
-    pub(crate) fn request_key_repeat(&self, delay: Duration, interval: Duration) {
-        if let Some(snapshot) = self.repeat_updates.publish(EmulationOptions {
-            key_repeat_delay: delay,
-            key_repeat_interval: interval,
-        }) {
-            self.request(EmulationRequest::SetKeyRepeat(snapshot));
+    pub(crate) fn request_options(&self, options: EmulationOptions) {
+        if let Some(snapshot) = self.option_updates.publish(options) {
+            self.request(EmulationRequest::SetOptions(snapshot));
         }
     }
 
@@ -728,8 +725,8 @@ impl ListenTask {
                             log::debug!("file connection requester canceled for {addr}");
                         }
                     }
-                    Some(EmulationRequest::SetKeyRepeat(snapshot)) => {
-                        self.emulation_proxy.request(ProxyRequest::SetKeyRepeat(snapshot));
+                    Some(EmulationRequest::SetOptions(snapshot)) => {
+                        self.emulation_proxy.request(ProxyRequest::SetOptions(snapshot));
                     }
                     // reenable emulation
                     Some(EmulationRequest::Reenable(retry)) => self.emulation_proxy.reenable(retry),
@@ -808,7 +805,7 @@ pub(crate) struct EmulationProxy {
 }
 
 enum ProxyRequest {
-    SetKeyRepeat(Rc<Cell<EmulationOptions>>),
+    SetOptions(Rc<Cell<EmulationOptions>>),
     Input(
         Event,
         SocketAddr,
@@ -1007,7 +1004,7 @@ trait ProxyBackend {
     async fn warp(&mut self, handle: EmulationHandle, pos: input_emulation::Position, t: f64);
     async fn destroy_bounded(&mut self, handle: EmulationHandle) -> bool;
     fn update_config(&mut self, config: InputConfig);
-    fn set_key_repeat(&mut self, options: EmulationOptions);
+    fn set_options(&mut self, options: EmulationOptions);
 }
 
 impl ProxyBackend for InputEmulation {
@@ -1030,8 +1027,8 @@ impl ProxyBackend for InputEmulation {
     fn update_config(&mut self, config: InputConfig) {
         InputEmulation::update_config(self, config);
     }
-    fn set_key_repeat(&mut self, options: EmulationOptions) {
-        InputEmulation::set_key_repeat(self, options.key_repeat_delay, options.key_repeat_interval);
+    fn set_options(&mut self, options: EmulationOptions) {
+        InputEmulation::set_options(self, options);
     }
 }
 
@@ -1152,7 +1149,7 @@ impl EmulationTask {
                     ProxyRequest::UpdateConfig(snapshot) => {
                         self.input_config = snapshot.get();
                     }
-                    ProxyRequest::SetKeyRepeat(snapshot) => self.options = snapshot.get(),
+                    ProxyRequest::SetOptions(snapshot) => self.options = snapshot.get(),
                 }
             }
         }
@@ -1213,7 +1210,7 @@ impl EmulationTask {
         }
         // Initialization may have consumed settings while waiting for handles.
         emulation.update_config(self.input_config);
-        emulation.set_key_repeat(self.options);
+        emulation.set_options(self.options);
         Ok(true)
     }
 
@@ -1256,9 +1253,9 @@ impl EmulationTask {
                         self.input_config = snapshot.get();
                         emulation.update_config(self.input_config);
                     }
-                    ProxyRequest::SetKeyRepeat(snapshot) => {
+                    ProxyRequest::SetOptions(snapshot) => {
                         self.options = snapshot.get();
-                        emulation.set_key_repeat(self.options);
+                        emulation.set_options(self.options);
                     }
                     ProxyRequest::Terminate => break Ok(()),
                     ProxyRequest::Reenable(_retry) => continue,
@@ -1386,7 +1383,7 @@ async fn wait_for_termination(
             ProxyRequest::Remove(..) => continue,
             ProxyRequest::Reenable(_retry) => continue,
             ProxyRequest::UpdateConfig(snapshot) => *input_config = snapshot.get(),
-            ProxyRequest::SetKeyRepeat(snapshot) => *options = snapshot.get(),
+            ProxyRequest::SetOptions(snapshot) => *options = snapshot.get(),
         }
     }
 }
@@ -1500,7 +1497,7 @@ mod resume_tests {
             self.current_config = config;
             self.config_history.push(config);
         }
-        fn set_key_repeat(&mut self, options: EmulationOptions) {
+        fn set_options(&mut self, options: EmulationOptions) {
             self.current_options = options;
         }
     }
@@ -1735,8 +1732,9 @@ mod resume_tests {
         let repeat = EmulationOptions {
             key_repeat_delay: Duration::from_millis(415),
             key_repeat_interval: Duration::from_millis(27),
+            software_cursor: true,
         };
-        tx.send(ProxyRequest::SetKeyRepeat(Rc::new(Cell::new(repeat))))
+        tx.send(ProxyRequest::SetOptions(Rc::new(Cell::new(repeat))))
             .unwrap();
         let started = std::sync::Arc::new(tokio::sync::Notify::new());
         let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(0));

@@ -33,6 +33,8 @@ pub mod clipboard;
 /// fallback input emulation (logs events)
 mod dummy;
 mod error;
+#[cfg(any(wlroots, test))]
+mod modifiers;
 #[cfg(any(windows, x11, evdev, test))]
 mod motion;
 #[cfg(any(wlroots, libei, rdp, x11))]
@@ -62,6 +64,8 @@ pub const DEFAULT_KEY_REPEAT_INTERVAL: Duration = Duration::from_millis(32);
 /// receiving compositor / OS and ignore these values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EmulationOptions {
+    /// Windows only: draw a pointer while receiving if the system hides it.
+    pub software_cursor: bool,
     /// How long a key must be held before it starts repeating.
     pub key_repeat_delay: Duration,
     /// The interval between repeats once a key has started repeating.
@@ -72,6 +76,7 @@ impl Default for EmulationOptions {
     fn default() -> Self {
         Self {
             key_repeat_delay: DEFAULT_KEY_REPEAT_DELAY,
+            software_cursor: false,
             key_repeat_interval: DEFAULT_KEY_REPEAT_INTERVAL,
         }
     }
@@ -245,6 +250,8 @@ impl InputEmulation {
         options: EmulationOptions,
         input_config: InputConfig,
     ) -> Result<InputEmulation, EmulationCreationError> {
+        #[cfg(x11)]
+        let backend = backend.or_else(|| input_event::native_x11_session().then_some(Backend::X11));
         if let Some(backend) = backend {
             let b = Self::with_backend(backend, options, input_config).await;
             if b.is_ok() {
@@ -624,6 +631,11 @@ impl InputEmulation {
     pub fn set_key_repeat(&mut self, delay: Duration, interval: Duration) {
         self.emulation.set_key_repeat(delay, interval);
     }
+
+    pub fn set_options(&mut self, options: EmulationOptions) {
+        self.set_key_repeat(options.key_repeat_delay, options.key_repeat_interval);
+        self.emulation.set_software_cursor(options.software_cursor);
+    }
 }
 
 // async_trait 0.1.89 marks its generated futures `#[must_use]`, which
@@ -650,6 +662,8 @@ trait Emulation: Send {
     /// Update synthetic key-repeat timing. Default no-op for backends
     /// that leave repeat generation to the receiving OS.
     fn set_key_repeat(&mut self, _delay: Duration, _interval: Duration) {}
+
+    fn set_software_cursor(&mut self, _enabled: bool) {}
 }
 
 #[cfg(test)]

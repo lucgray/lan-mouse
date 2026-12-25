@@ -13,7 +13,7 @@ use crate::{
     error::EmulationError, motion::MotionRemainders, scroll_accumulator::Scroll120Accumulator,
 };
 
-use super::{Emulation, EmulationHandle, error::X11EmulationCreationError};
+use super::{Emulation, EmulationHandle, Position, error::X11EmulationCreationError};
 
 pub(crate) struct X11Emulation {
     display: *mut xlib::Display,
@@ -145,6 +145,18 @@ impl Emulation for X11Emulation {
         Ok(())
     }
 
+    async fn warp(&mut self, _handle: EmulationHandle, pos: Position, t: f64) {
+        // SAFETY: the display belongs to this backend and is open until Drop.
+        unsafe {
+            let screen = xlib::XDefaultScreen(self.display);
+            let width = xlib::XDisplayWidth(self.display, screen);
+            let height = xlib::XDisplayHeight(self.display, screen);
+            let (x, y) = entry_target(pos, t, width, height);
+            xtest::XTestFakeMotionEvent(self.display, screen, x, y, 0);
+            xlib::XFlush(self.display);
+        }
+    }
+
     async fn create(&mut self, handle: EmulationHandle) {
         self.scroll_states.entry(handle).or_default();
         self.motion_remainders.remove(handle);
@@ -219,6 +231,24 @@ async fn emit_scroll_steps(axis: u8, steps: i32, mut emit: impl FnMut(u32)) {
             tokio::task::yield_now().await;
         }
         emit(direction);
+    }
+}
+
+fn entry_target(pos: Position, t: f64, width: i32, height: i32) -> (i32, i32) {
+    let x = width.max(1) - 1;
+    let y = height.max(1) - 1;
+    let t = if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let along = |max: i32| (t * f64::from(max)).round() as i32;
+    let inset = |max: i32| 16.min(max / 2);
+    match pos {
+        Position::Left => (inset(x), along(y)),
+        Position::Right => (x - inset(x), along(y)),
+        Position::Top => (along(x), inset(y)),
+        Position::Bottom => (along(x), y - inset(y)),
     }
 }
 
@@ -340,6 +370,13 @@ mod tests {
         let after_cancel = count.get();
         tokio::task::yield_now().await;
         assert_eq!(count.get(), after_cancel);
+    }
+
+    #[test]
+    fn entry_preserves_cross_axis_and_avoids_the_return_edge() {
+        assert_eq!(entry_target(Position::Left, 0.25, 101, 81), (16, 20));
+        assert_eq!(entry_target(Position::Bottom, 0.75, 101, 81), (75, 64));
+        assert_eq!(entry_target(Position::Right, 1.0, 1, 1), (0, 0));
     }
 
     #[test]

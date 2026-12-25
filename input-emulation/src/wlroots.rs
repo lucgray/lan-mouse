@@ -1,8 +1,9 @@
 use crate::error::EmulationError;
+use crate::modifiers::ModState;
 
 use super::{Emulation, error::WlrootsEmulationCreationError};
 use async_trait::async_trait;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::{Arc, Mutex};
@@ -133,7 +134,7 @@ impl State {
         let vinput = VirtualInput {
             pointer,
             keyboard,
-            modifiers: Mutex::new(ModState::new(&modmap)),
+            modifiers: Mutex::new(ModState::new(modmap.default_locked)),
             modmap,
             scroll_accumulator: Default::default(),
         };
@@ -271,25 +272,37 @@ impl VirtualInput {
                     // with local time like axis_discrete does.
                     self.keyboard.key(now, key, state as u32);
                     if let Ok(mut mods) = self.modifiers.lock() {
-                        if mods.update_by_key_event(&self.modmap, key, state) {
+                        if mods.update_by_key_event(
+                            &self.modmap.pressed,
+                            &self.modmap.locked,
+                            key,
+                            state,
+                        ) {
                             log::trace!("Key triggers modifier change: {mods:?}");
-                            self.keyboard
-                                .modifiers(mods.mask_pressed(), 0, mods.mask_locks(), 0);
+                            self.keyboard.modifiers(
+                                mods.pressed,
+                                mods.latched,
+                                mods.locked,
+                                mods.group,
+                            );
                         }
                     }
                 }
                 KeyboardEvent::Modifiers {
-                    depressed: mods_depressed,
-                    latched: mods_latched,
-                    locked: mods_locked,
+                    depressed,
+                    latched,
+                    locked,
                     group,
                 } => {
-                    // Synchronize internal modifier state, assuming server is authoritative
                     if let Ok(mut mods) = self.modifiers.lock() {
-                        mods.update_by_mods_event(e);
+                        mods.sync(depressed, latched, locked, group);
+                        self.keyboard.modifiers(
+                            mods.pressed,
+                            mods.latched,
+                            mods.locked,
+                            mods.group,
+                        );
                     }
-                    self.keyboard
-                        .modifiers(mods_depressed, mods_latched, mods_locked, group);
                 }
             },
             Event::Clipboard(_) => {
@@ -353,17 +366,7 @@ impl Dispatch<WlSeat, ()> for State {
     }
 }
 
-/// Keys that can drive a modifier bit; the mask each of them sets is
-/// layout-dependent, so it is probed from the compositor's keymap.
-const MODIFIER_KEYS: &[scancode::Linux] = &[
-    scancode::Linux::KeyLeftShift,
-    scancode::Linux::KeyRightShift,
-    scancode::Linux::KeyLeftCtrl,
-    scancode::Linux::KeyRightCtrl,
-    scancode::Linux::KeyLeftAlt,
-    scancode::Linux::KeyRightalt,
-    scancode::Linux::KeyLeftMeta,
-    scancode::Linux::KeyRightmeta,
+const LOCK_KEYS: &[scancode::Linux] = &[
     scancode::Linux::KeyCapsLock,
     scancode::Linux::KeyNumlock,
     scancode::Linux::KeyScrollLock,
@@ -439,12 +442,16 @@ impl ModMap {
             )
         }
         .ok()??;
+        Some(Self::from_keymap(&keymap))
+    }
+
+    fn from_keymap(keymap: &xkb::Keymap) -> Self {
         let mut pressed = HashMap::new();
         let mut locked = HashMap::new();
-        for &key in MODIFIER_KEYS {
+        for &key in input_event::HELD_MODIFIERS.iter().chain(LOCK_KEYS) {
             // xkb keycodes are evdev keycodes offset by 8
             let keycode = xkb::Keycode::new(key as u32 + 8);
-            let mut state = xkb::State::new(&keymap);
+            let mut state = xkb::State::new(keymap);
             state.update_key(keycode, xkb::KeyDirection::Down);
             let pressed_bits = state.serialize_mods(xkb::STATE_MODS_DEPRESSED);
             state.update_key(keycode, xkb::KeyDirection::Up);
@@ -456,7 +463,7 @@ impl ModMap {
                 locked.insert(key as u32, locked_bits);
             }
         }
-        Some(Self::assemble(pressed, locked))
+        Self::assemble(pressed, locked)
     }
 
     fn assemble(pressed: HashMap<u32, u32>, locked: HashMap<u32, u32>) -> Self {
@@ -472,74 +479,32 @@ impl ModMap {
     }
 }
 
-/// Tracked modifier state for one virtual keyboard.
-#[derive(Debug, Default)]
-struct ModState {
-    /// depressed modifier bits, packed as xkb mod indices
-    pressed: u32,
-    /// locked modifier bits, packed as xkb mod indices
-    ///
-    /// Kept separate from `pressed`: on layouts where a lock key's mod
-    /// bit also shows up in the depressed set, folding the two into one
-    /// mask would leak locked bits into the depressed mask sent to the
-    /// compositor (e.g. NumLock appearing as a held modifier and
-    /// breaking exact-match keybinds).
-    locked: u32,
-    /// lock keys currently held down; auto-repeated presses must not
-    /// toggle a lock twice
-    held_locks: HashSet<u32>,
-}
-
-impl ModState {
-    fn new(map: &ModMap) -> Self {
-        Self {
-            pressed: 0,
-            locked: map.default_locked,
-            held_locks: HashSet::new(),
+#[test]
+fn receiver_keymap_distinguishes_altgr_and_shared_ctrl() {
+    use scancode::Linux::*;
+    let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+    for layout in ["us", "de"] {
+        let keymap = xkb::Keymap::new_from_names(
+            &context,
+            "evdev",
+            "pc105",
+            layout,
+            "",
+            None,
+            xkb::KEYMAP_COMPILE_NO_FLAGS,
+        )
+        .unwrap();
+        let map = ModMap::from_keymap(&keymap);
+        assert_eq!(
+            map.pressed[&(KeyLeftAlt as u32)] == map.pressed[&(KeyRightalt as u32)],
+            layout == "us"
+        );
+        let mut mods = ModState::new(map.default_locked);
+        for (key, state) in [(KeyLeftCtrl, 1), (KeyRightCtrl, 1), (KeyLeftCtrl, 0)] {
+            mods.update_by_key_event(&map.pressed, &map.locked, key as u32, state);
         }
-    }
-
-    fn update_by_mods_event(&mut self, evt: KeyboardEvent) {
-        if let KeyboardEvent::Modifiers {
-            depressed, locked, ..
-        } = evt
-        {
-            self.pressed = depressed;
-            self.locked = locked;
-        }
-    }
-
-    /// Apply a key event, returning whether the modifier mask changed.
-    fn update_by_key_event(&mut self, map: &ModMap, key: u32, state: u8) -> bool {
-        log::trace!("Attempting to process modifier from keycode: {key:#?}");
-        let pressed = map.pressed.get(&key).copied().unwrap_or(0);
-        let locked = map.locked.get(&key).copied().unwrap_or(0);
-        if pressed == 0 && locked == 0 {
-            return false;
-        }
-        let before = (self.pressed, self.locked);
-        match state {
-            1 => {
-                self.pressed |= pressed;
-                // lock keys toggle on press, once per physical press;
-                // senders can repeat the press event while the key is held
-                if locked != 0 && self.held_locks.insert(key) {
-                    self.locked ^= locked;
-                }
-            }
-            _ => {
-                self.pressed &= !pressed;
-                self.held_locks.remove(&key);
-            }
-        }
-        (self.pressed, self.locked) != before
-    }
-
-    fn mask_locks(&self) -> u32 {
-        self.locked
-    }
-
-    fn mask_pressed(&self) -> u32 {
-        self.pressed
+        assert_eq!(mods.pressed, map.pressed[&(KeyRightCtrl as u32)]);
+        mods.update_by_key_event(&map.pressed, &map.locked, KeyRightCtrl as u32, 0);
+        assert_eq!(mods.pressed, 0);
     }
 }

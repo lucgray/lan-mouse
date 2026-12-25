@@ -99,6 +99,26 @@
           <object class="AdwPreferencesGroup">
             <property name="title" translatable="yes">Input</property>
             <child>
+              <object class="AdwActionRow" id="shortcut_warning">
+                <property name="visible">false</property>
+                <property name="title" translatable="yes">Some shortcuts may stay on this desktop</property>
+                <property name="subtitle" translatable="yes">Shortcut inhibition is unavailable. On Wayfire, add shortcuts-inhibit to [core] plugins and restart Wayfire.</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwActionRow" id="software_cursor_row">
+                <property name="visible">false</property>
+                <property name="title" translatable="yes">Software cursor</property>
+                <property name="subtitle" translatable="yes">Show an arrow when Windows hides the pointer during remote control, even in full-screen apps.</property>
+                <property name="activatable-widget">software_cursor_switch</property>
+                <child>
+                  <object class="GtkSwitch" id="software_cursor_switch">
+                    <property name="valign">center</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
               <object class="AdwActionRow">
                 <property name="title" translatable="yes">Invert scrolling</property>
                 <property name="subtitle" translatable="yes">Reverse the scroll direction on devices you control</property>

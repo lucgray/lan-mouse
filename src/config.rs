@@ -85,6 +85,7 @@ struct ConfigToml {
     release_bind: Option<Vec<scancode::Linux>>,
     key_repeat_delay: Option<u64>,
     key_repeat_interval: Option<u64>,
+    software_cursor: Option<bool>,
     /// key binds that enter the client(s) at a position without the
     /// pointer having to cross the corresponding screen edge
     ///
@@ -866,13 +867,14 @@ impl Config {
             .unwrap_or(vec![DEFAULT_JAIL_KEY])
     }
 
-    /// key-repeat timing for emulation backends that regenerate repeats
-    /// themselves (macOS and Windows). Values are read in milliseconds; unset
-    /// fields fall back to the [`input_emulation::EmulationOptions`] defaults.
+    /// Receiver options. Repeat timings are stored in milliseconds.
     pub fn emulation_options(&self) -> input_emulation::EmulationOptions {
         let defaults = input_emulation::EmulationOptions::default();
         let config_toml = self.config_toml.as_ref();
         input_emulation::EmulationOptions {
+            software_cursor: config_toml
+                .and_then(|c| c.software_cursor)
+                .unwrap_or(defaults.software_cursor),
             key_repeat_delay: config_toml
                 .and_then(|c| c.key_repeat_delay)
                 .map(Duration::from_millis)
@@ -1059,6 +1061,10 @@ impl Config {
 
     pub fn set_notification_mode(&mut self, mode: Option<String>) {
         self.toml_mut().notification_mode = mode;
+    }
+
+    pub fn set_software_cursor(&mut self, enabled: bool) {
+        self.toml_mut().software_cursor = Some(enabled);
     }
 
     /// Key-repeat timing in milliseconds — None restores backend defaults.
@@ -1945,6 +1951,25 @@ mod tests {
                 Some(1.5)
             );
         }
+    }
+
+    #[test]
+    fn software_cursor_is_opt_in_and_survives_repeat_changes_and_reload() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.toml");
+        fs::write(&path, "").unwrap();
+        let load =
+            || Config::new_with_args(["lan-mouse", "--config", path.to_str().unwrap()]).unwrap();
+        let mut config = load();
+        assert!(!config.emulation_options().software_cursor);
+        config.set_software_cursor(true);
+        config.set_key_repeat(Some(400), Some(25));
+        config.write_back().unwrap();
+        let mut config = load();
+        assert!(config.emulation_options().software_cursor);
+        config.set_software_cursor(false);
+        config.write_back().unwrap();
+        assert!(!load().emulation_options().software_cursor);
     }
 
     #[test]

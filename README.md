@@ -44,26 +44,35 @@ Mouskip 使用 [WebRTC.rs](https://github.com/webrtc-rs/webrtc) 提供的 DTLS
 - GNOME 45 及以上
 - KDE Plasma 6.1 及以上
 - 大多数基于 wlroots 的合成器，包括 Sway 1.8+、Hyprland 和 Wayfire
+- 原生 X11 桌面
 - Windows
 - macOS
 
 ### 注意事项和已知问题
 
 > [!Important]
-> - **X11** 目前只支持输入模拟，也就是只能作为接收端。
+> - **X11**：原生会话可以发送和接收。未指定后端时，Mouskip 在明确标记为
+>   X11 的桌面上优先使用 `x11`。发送端必须能同时独占指针和键盘，接收端
+>   需要 XTEST。若登录管理器没有标记会话类型，可在 `config.toml` 顶层指定
+>   `capture_backend = "x11"` 和 `emulation_backend = "x11"`。这不代表
+>   XWayland 可以捕获整个 Wayland 桌面。
 >
-> - **Sway / wlroots**：不支持 libei 的 wlroots 接收端目前无法在客户端侧
->   正确处理修饰键事件。结果是，当发送端没有使用 `layer-shell` 后端时，
->   Ctrl、Shift、Alt、Super 可能无法正常工作。
+> - **Sway / wlroots**：即使没有 libei，`wlroots` 接收端也会根据本机键盘映射
+>   处理 Ctrl、Shift、Alt 和 Super。左右键同时按下时，松开一侧不会取消另一侧。
+>   Windows 和 X11 发送端还会同步用鼠标跨屏时已经按住的修饰键。不同布局下
+>   右 Alt 可能是 AltGr，以接收端键盘映射为准。
 >
-> - **Wayfire**：如果使用 [Wayfire](https://github.com/WayfireWM/wayfire)，
->   请使用 2023 年 10 月 23 日之后的新版本，并在 Wayfire 配置的插件列表中
->   加入 `shortcuts-inhibit`，否则输入捕获无法工作。
+> - **Wayfire**：缺少快捷键抑制协议时，`layer-shell` 仍会请求键盘焦点和指针
+>   锁定，但桌面保留的快捷键可能留在本机。此时“首选项 → 输入”和日志会提示。
+>   如需转发这些组合键，请把 `shortcuts-inhibit` 追加到 `wayfire.ini` 的
+>   `[core]` → `plugins` 列表，保留原有插件，然后重启 Wayfire。是否允许
+>   转发仍由合成器决定。
 >
-> - **Windows**：向一台没有连接实体鼠标的 Windows 机器发送输入时，鼠标
->   指针可能不可见。解决方法：在 Windows 机器上打开
->   “设置 → 蓝牙和其他设备 → 鼠标 → 鼠标键”（用键盘控制鼠标），Windows
->   就会显示并移动鼠标指针。
+> - **Windows**：默认只使用系统光标。接收端没接鼠标、看不到指针时，在
+>   **首选项 → 输入 → 软件光标** 手动开启，或在 `config.toml` 顶层设置
+>   `software_cursor = true`。远程控制期间，系统光标隐藏时才补画箭头；
+>   系统光标恢复、控制结束或关闭开关后箭头消失。应用主动隐藏指针时也可能
+>   出现箭头；全屏独占或安全桌面不保证可见。不会更改 Windows 鼠标键设置。
 
 更完整的平台和后端矩阵见[详细系统支持](#详细系统支持)。
 
@@ -82,7 +91,7 @@ sudo usermod -aG lan-mouse <username>
 echo 'KERNEL=="uinput", GROUP="lan-mouse"' | sudo tee /lib/udev/rules.d/05-lan-mouse.rules
 ```
 
-注销重新登录（或重启）后用户组才会生效。`/dev/uinput` 可访问时会自动
+注销重新登录（或重启）后用户组才会生效。除已识别的原生 X11 会话外，`/dev/uinput` 可访问时会自动
 优先使用 `evdev`；不可访问时会回退到其他输入模拟后端。也可以用
 `--emulation-backend evdev` 或配置文件里的 `emulation_backend = "evdev"`
 显式选择。
@@ -491,8 +500,9 @@ bind 在*发送输入*的机器上生效，行为与越过对应边缘完全一�
 | 平台 | 发送时报告本机跨越位置 | 接收时应用对端位置 |
 |---|---|---|
 | macOS | 支持 | 支持 |
-| Windows | 支持 | 暂不支持；回退到边缘中点 |
-| X11 / Wayland | 暂不支持；回退到边缘中点 | 暂不支持；回退到边缘中点 |
+| Windows | 支持 | 支持，按虚拟桌面计算 |
+| 原生 X11 | 支持 | 支持，按 X screen 计算 |
+| Wayland | 取决于捕获后端 | 不支持绝对定位时由合成器决定 |
 
 回退只是保持旧行为，不会破坏连接，只是那一段跨越不保留位置。
 
@@ -546,8 +556,8 @@ invert_scroll_horizontal = false
 
 ### GTK 偏好设置和国际化
 
-GTK 前端的“偏好设置”窗口（菜单 → 偏好设置）覆盖日常设置：界面语言、
-通知、剪贴板共享、下载目录、滚动反转、鼠标灵敏度、按键重复时序
+GTK 前端的“首选项”窗口覆盖日常设置：界面语言、
+通知、剪贴板共享、下载目录、滚动反转、鼠标灵敏度、Windows 软件光标、按键重复时序
 和监听端口。支持的后端会立即应用变更，并持久化到 `config.toml`。
 
 “剪贴板已共享”等提示默认显示为窗口内横幅；“偏好设置 → 通知”
@@ -601,7 +611,7 @@ download_dir = "/path/to/folder"
 - [x] Windows 输入捕获
 - [x] 加密
 - [x] 剪贴板支持
-- [ ] X11 输入捕获
+- [x] 原生 X11 输入捕获
 - [ ] 延迟测量和可视化
 - [ ] 带宽占用测量和可视化
 
@@ -644,7 +654,7 @@ download_dir = "/path/to/folder"
 | Wayland（GNOME） |  | 支持 |  |  |  |
 | Windows |  |  | 支持 |  |  |
 | macOS |  |  |  | 支持 |  |
-| X11 |  |  |  |  | 开发中 |
+| 原生 X11 |  |  |  |  | 支持 |
 
 - `layer-shell`：在显示器边缘创建一像素宽窗口，通过
   [layer-shell 协议](https://wayland.app/protocols/wlr-layer-shell-unstable-v1)
@@ -653,4 +663,4 @@ download_dir = "/path/to/folder"
   GNOME 45+ 和 KDE Plasma 6.1+ 支持。
 - `windows`：Windows 输入捕获后端。
 - `macos`：macOS 输入捕获后端。
-- `x11`：尚未完成。
+- `x11`：在 X screen 边缘触发，同步抓取键盘和指针后再开始发送。

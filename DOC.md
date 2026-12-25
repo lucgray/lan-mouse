@@ -1003,8 +1003,32 @@ A pointer refusal does not attempt keyboard acquisition. A later edge crossing
 can retry a transient refusal. If both grabs succeed but Begin cannot enter the
 bounded queue, the overload path requests release and disables capture.
 
-State-machine tests use native-operation callbacks; actual Xlib release success,
-blocking calls and physical keyboard/pointer recovery remain target-OS gates.
+The entry coordinate sets the normalized crossing position, not the origin
+for relative movement. While grabbed, the pointer is recentered inside the X
+screen so motion away from an edge is not clamped. Ordinary release restores
+the original crossing with an inset. XTEST receivers use the same inset for
+incoming positions. An explicit backend selection overrides session detection.
+
+The ignored `x11::tests::xvfb_crossing` test requires its own 800×600 Xvfb
+display. Set `MOUSKIP_TEST_XVFB` and `DISPLAY` to that isolated display,
+`XDG_SESSION_TYPE=x11`, and unset `WAYLAND_DISPLAY`. Run
+`cargo test -p input-capture --lib x11::tests::xvfb_crossing -- --ignored --exact`.
+It moves the virtual pointer and presses Ctrl; **never use a live user display**.
+Physical keyboard/pointer recovery remains a target-OS check.
+
+### Desktop compatibility and local settings
+
+Windows and native X11 edge crossings emit physical modifier downs. When the
+peer acknowledges entry the sender applies the latest modifier snapshot, then
+replays only still-held modifiers through key remapping. The wlroots receiver
+uses the local XKB map and tracks each held key separately; key transitions
+preserve the latched mask and layout group.
+
+Local IPC 0.4 adds `SetSoftwareCursor(bool)` and two default-false fields to
+`Settings`: `software_cursor` and `shortcut_inhibit_missing`. Only the former is
+persisted, as a top-level TOML boolean. The latter reports the absence of the
+layer-shell shortcut inhibition protocol, not a guarantee that every shortcut
+is forwarded when the protocol exists. The peer wire format is unchanged.
 
 
 ### X11 cursor return

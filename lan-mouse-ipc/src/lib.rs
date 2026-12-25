@@ -272,6 +272,10 @@ pub enum FrontendEvent {
     Settings {
         clipboard_enabled: bool,
         invert_scroll: bool,
+        #[serde(default)]
+        software_cursor: bool,
+        #[serde(default)]
+        shortcut_inhibit_missing: bool,
         mouse_sensitivity: f64,
         /// directory received clipboard files are written to
         download_dir: String,
@@ -352,6 +356,7 @@ pub enum FrontendRequest {
     SaveConfiguration,
     /// update the input post-processing settings (invert-scroll, mouse_sensitivity)
     UpdateScrollingInversion(bool),
+    SetSoftwareCursor(bool),
     UpdateMouseSensitivity(f64),
     /// window identifier used to present input-capture / remote-desktop prompts
     WindowIdentifier(WindowIdentifier),

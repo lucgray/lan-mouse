@@ -469,6 +469,8 @@ fn build_ui(app: &Application) {
                     );
                 }
                 FrontendEvent::Settings {
+                    software_cursor,
+                    shortcut_inhibit_missing,
                     clipboard_enabled,
                     invert_scroll,
                     mouse_sensitivity,
@@ -482,6 +484,8 @@ fn build_ui(app: &Application) {
                     window.update_settings(settings_window::SettingsValues {
                         clipboard_enabled,
                         invert_scroll,
+                        software_cursor,
+                        shortcut_inhibit_missing,
                         mouse_sensitivity,
                         download_dir,
                         port,

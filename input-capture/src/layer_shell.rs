@@ -403,8 +403,10 @@ impl LayerShellInputCapture {
             .map_err(|e| WaylandBindError::new(e, "zwp_keyboard_shortcuts_inhibit_manager_v1"));
         // layer-shell backend still works without this protocol so we make it an optional dependency
         if let Err(e) = &shortcut_inhibit_manager {
-            log::warn!("shortcut_inhibit_manager not supported: {e}\nkeybinds handled by the compositor will not be passed
-                to the client");
+            log::warn!(
+                "Shortcut inhibition unavailable: {e}. Compositor shortcuts may stay local. \
+                 On Wayfire, add shortcuts-inhibit to [core] plugins and restart Wayfire."
+            );
         }
         let shortcut_inhibit_manager = shortcut_inhibit_manager.ok();
 
@@ -1001,6 +1003,15 @@ impl Inner {
 
 #[async_trait]
 impl Capture for LayerShellInputCapture {
+    fn shortcut_inhibit_missing(&self) -> bool {
+        self.inner
+            .get_ref()
+            .state
+            .globals
+            .shortcut_inhibit_manager
+            .is_none()
+    }
+
     async fn create(&mut self, pos: Position) -> Result<(), CaptureError> {
         self.add_client(pos);
         let inner = self.inner.get_mut();
