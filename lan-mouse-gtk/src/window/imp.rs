@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use adw::subclass::prelude::*;
 use adw::{ActionRow, PreferencesGroup, ToastOverlay, prelude::*};
@@ -13,6 +13,7 @@ use crate::daemon_client::DaemonClient;
 use lan_mouse_ipc::{DEFAULT_PORT, Position, WindowIdentifier};
 
 use crate::authorization_window::AuthorizationWindow;
+use crate::client_row::ClientRow;
 use crate::settings_window::SettingsWindow;
 
 #[derive(CompositeTemplate, Default)]
@@ -46,6 +47,8 @@ pub struct Window {
     pub toast_overlay: TemplateChild<ToastOverlay>,
     #[template_child]
     pub transfer_revealer: TemplateChild<Revealer>,
+    #[template_child]
+    pub auth_revealer: TemplateChild<Revealer>,
     #[template_child]
     pub transfer_label: TemplateChild<Label>,
     #[template_child]
@@ -88,6 +91,9 @@ pub struct Window {
     /// positions requested by clicking empty topology slots, applied to
     /// the next clients created by the daemon
     pub pending_positions: RefCell<VecDeque<Position>>,
+    /// modal detail windows keyed by client handle; rows duplicate the
+    /// hidden backing rows but bind to the same client objects
+    pub client_details: RefCell<HashMap<lan_mouse_ipc::ClientHandle, (adw::Window, ClientRow)>>,
 }
 
 #[glib::object_subclass]
@@ -195,6 +201,12 @@ impl Window {
             macos_privacy::open_accessibility_settings();
         }
         self.obj().request_capture();
+    }
+
+    #[template_callback]
+    fn handle_toggle_authorized(&self, _button: &Button) {
+        let revealer = self.auth_revealer.get();
+        revealer.set_reveal_child(!revealer.reveals_child());
     }
 
     #[template_callback]

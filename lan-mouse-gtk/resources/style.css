@@ -11,45 +11,40 @@
     color: @warning_color;
 }
 
-/* Mouskip's main window follows the supplied Apple-style topology prototype:
-   a quiet grouped surface, one rounded spatial map, and compact pill actions. */
-.topology-card {
-    background: @card_bg_color;
-    border-radius: 22px;
-    padding: 18px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(30, 45, 80, 0.07);
-}
-
-.topology-map {
-    padding: 2px 0;
+/* Main-window topology follows the supplied Apple-style prototype: a
+   quiet full-width canvas, floating cards, dashed empty slots and pill actions. */
+.topology-canvas {
+    background: @window_bg_color;
 }
 
 .topology-status {
-    color: @window_fg_color;
-    font-size: 0.88em;
+    color: rgba(120, 120, 128, 1);
+    font-size: 0.86em;
     font-weight: 600;
     border-radius: 999px;
-    padding: 5px 11px;
-    background: rgba(120, 120, 128, 0.12);
+    padding: 7px 16px;
+    background: @card_bg_color;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05), 0 0 0 1px rgba(120, 120, 128, 0.12);
 }
 
 .topology-plus {
     font-size: 1.45em;
     font-weight: 300;
-    color: @window_fg_color;
+    color: rgba(120, 120, 128, 1);
 }
 
 button.topology-empty {
-    min-height: 92px;
+    min-height: 84px;
     border-radius: 16px;
-    border: 1px dashed rgba(120, 120, 128, 0.38);
-    background: rgba(120, 120, 128, 0.04);
-    color: @window_fg_color;
-    padding: 9px 10px;
+    border: 1px dashed rgba(120, 120, 128, 0.32);
+    background: transparent;
+    color: rgba(120, 120, 128, 1);
+    padding: 12px 8px;
+    box-shadow: none;
 }
 
 button.topology-empty label {
-    color: @window_fg_color;
+    color: rgba(120, 120, 128, 1);
 }
 
 button.topology-empty:hover {
@@ -63,12 +58,13 @@ button.topology-empty:hover label {
 }
 
 .topology-device {
-    min-height: 104px;
+    min-height: 112px;
     border-radius: 16px;
-    background: rgba(120, 120, 128, 0.09);
+    background: @card_bg_color;
     color: inherit;
-    padding: 10px;
-    box-shadow: none;
+    padding: 14px 14px 12px;
+    border: 1px solid rgba(120, 120, 128, 0.13);
+    box-shadow: 0 6px 22px rgba(30, 40, 70, 0.07);
 }
 
 .topology-device label {
@@ -76,35 +72,46 @@ button.topology-empty:hover label {
 }
 
 .topology-device:hover {
-    background: rgba(120, 120, 128, 0.14);
+    border-color: rgba(0, 122, 255, 0.24);
+    box-shadow: 0 12px 30px rgba(30, 40, 70, 0.12);
 }
 
 .topology-device.active {
-    background: rgba(0, 122, 255, 0.11);
-    color: @accent_color;
-    outline: 1px solid rgba(0, 122, 255, 0.18);
+    border-color: @accent_color;
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1), 0 14px 32px rgba(0, 122, 255, 0.14);
 }
 
-.topology-device.active label {
+.topology-device.active .topology-device-subtitle {
     color: @accent_color;
 }
 
-.topology-device-name {
+.topology-device-name,
+.node-name {
     color: @window_fg_color;
     font-weight: 650;
-    font-size: 0.95em;
+    font-size: 0.98em;
     letter-spacing: -0.01em;
 }
 
-.topology-device-subtitle {
+.topology-device-subtitle,
+.node-sub {
+    color: rgba(120, 120, 128, 1);
     font-size: 0.78em;
 }
 
-.topology-local {
+.node-icon {
     background: rgba(120, 120, 128, 0.1);
+    border-radius: 11px;
+    color: rgba(120, 120, 128, 1);
+    padding: 8px;
+}
+
+.topology-local {
+    background: @card_bg_color;
     border-radius: 18px;
-    min-height: 122px;
-    padding: 14px 10px;
+    padding: 16px 16px 13px;
+    border: 1px solid rgba(120, 120, 128, 0.13);
+    box-shadow: 0 10px 34px rgba(30, 40, 70, 0.09);
 }
 
 .local-badge {
@@ -114,6 +121,45 @@ button.topology-empty:hover label {
     font-size: 0.72em;
     font-weight: 700;
     padding: 2px 7px;
+}
+
+button.pill-action {
+    min-height: 34px;
+    border-radius: 17px;
+    padding: 0 14px;
+    background: @card_bg_color;
+    color: @window_fg_color;
+    border: 1px solid rgba(120, 120, 128, 0.13);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+    font-weight: 500;
+}
+
+button.pill-action:hover {
+    border-color: rgba(0, 122, 255, 0.35);
+    color: @accent_color;
+}
+
+button.hint-link {
+    border-radius: 8px;
+    padding: 6px 10px;
+    background: transparent;
+    color: rgba(120, 120, 128, 1);
+    box-shadow: none;
+    border: none;
+}
+
+button.hint-link:hover {
+    color: @accent_color;
+    background: rgba(0, 122, 255, 0.08);
+}
+
+.auth-sheet {
+    background: @popover_bg_color;
+    color: @popover_fg_color;
+    border-radius: 22px;
+    padding: 4px 14px 14px;
+    border: 1px solid rgba(120, 120, 128, 0.14);
+    box-shadow: 0 18px 46px rgba(30, 40, 70, 0.18);
 }
 
 list.boxed-list,

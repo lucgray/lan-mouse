@@ -550,3 +550,6 @@ msgstr "1 台设备可用"
 
 msgid "all sides are occupied; the new device will share the left edge"
 msgstr "四个方向都已有设备；新设备将共用左侧边缘"
+
+msgid "Click a device card to edit"
+msgstr "点击设备卡片进行编辑"

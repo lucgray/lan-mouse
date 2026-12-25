@@ -13,8 +13,10 @@
     </item>
   </menu>
   <template class="LanMouseWindow" parent="AdwApplicationWindow">
-    <property name="width-request">720</property>
-    <property name="height-request">720</property>
+    <property name="width-request">640</property>
+    <property name="height-request">500</property>
+    <property name="default-width">980</property>
+    <property name="default-height">700</property>
     <property name="title" translatable="yes">Mouskip</property>
     <property name="show-menubar">True</property>
     <property name="content">
@@ -22,6 +24,14 @@
         <property name="orientation">vertical</property>
         <child type="top">
           <object class="AdwHeaderBar">
+            <child type="end">
+              <object class="GtkButton">
+                <property name="icon-name">auth-fingerprint-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Authorized devices</property>
+                <signal name="clicked" handler="handle_toggle_authorized" swapped="true"/>
+                <style><class name="flat"/></style>
+              </object>
+            </child>
             <child type="end">
               <object class="GtkButton">
                 <property name="icon-name">emblem-system-symbolic</property>
@@ -54,8 +64,8 @@
               <object class="GtkBox">
                 <property name="orientation">horizontal</property>
                 <property name="spacing">12</property>
-                <property name="margin-start">18</property>
-                <property name="margin-end">18</property>
+                <property name="margin-start">24</property>
+                <property name="margin-end">24</property>
                 <property name="margin-top">6</property>
                 <property name="margin-bottom">6</property>
                 <child>
@@ -77,175 +87,172 @@
         <child>
           <object class="AdwToastOverlay" id="toast_overlay">
             <property name="child">
-              <object class="GtkScrolledWindow">
-                <property name="hscrollbar-policy">never</property>
-                <property name="propagate-natural-height">True</property>
+              <object class="GtkOverlay">
                 <property name="child">
-                  <object class="AdwClamp">
-                    <property name="maximum-size">680</property>
-                    <property name="tightening-threshold">420</property>
-                    <property name="child">
-                      <object class="GtkBox" id="service_controls">
-                        <property name="sensitive">False</property>
-                        <property name="orientation">vertical</property>
-                        <property name="spacing">18</property>
-                        <property name="margin-start">18</property>
-                        <property name="margin-end">18</property>
-                        <property name="margin-top">16</property>
-                        <property name="margin-bottom">24</property>
+                  <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">never</property>
+                <property name="child">
+                  <object class="GtkBox" id="service_controls">
+                    <property name="sensitive">False</property>
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">0</property>
+                    <child>
+                      <object class="AdwPreferencesGroup" id="capture_emulation_group">
+                        <property name="title" translatable="yes">Capture / Emulation Status</property>
+                        <property name="margin-start">24</property>
+                        <property name="margin-end">24</property>
+                        <property name="margin-top">10</property>
                         <child>
-                          <object class="AdwPreferencesGroup" id="capture_emulation_group">
-                            <property name="title" translatable="yes">Capture / Emulation Status</property>
+                          <object class="AdwActionRow" id="capture_status_row">
+                            <property name="title">input capture is disabled</property>
+                            <property name="subtitle">required for outgoing and incoming connections</property>
+                            <property name="icon-name">dialog-warning-symbolic</property>
                             <child>
-                              <object class="AdwActionRow" id="capture_status_row">
-                                <property name="title">input capture is disabled</property>
-                                <property name="subtitle">required for outgoing and incoming connections</property>
-                                <property name="icon-name">dialog-warning-symbolic</property>
-                                <child>
-                                  <object class="GtkButton" id="input_capture_button">
-                                    <property name="child">
-                                      <object class="AdwButtonContent">
-                                        <property name="icon-name">object-rotate-right-symbolic</property>
-                                        <property name="label" translatable="yes">Reenable</property>
-                                      </object>
-                                    </property>
-                                    <signal name="clicked" handler="handle_capture" swapped="true"/>
-                                    <property name="valign">center</property>
-                                    <style>
-                                      <class name="pill"/>
-                                      <class name="flat"/>
-                                    </style>
+                              <object class="GtkButton" id="input_capture_button">
+                                <property name="child">
+                                  <object class="AdwButtonContent">
+                                    <property name="icon-name">object-rotate-right-symbolic</property>
+                                    <property name="label" translatable="yes">Reenable</property>
                                   </object>
-                                </child>
-                                <style><class name="warning"/></style>
+                                </property>
+                                <signal name="clicked" handler="handle_capture" swapped="true"/>
+                                <property name="valign">center</property>
+                                <style>
+                                  <class name="pill"/>
+                                  <class name="flat"/>
+                                </style>
                               </object>
                             </child>
-                            <child>
-                              <object class="AdwActionRow" id="emulation_status_row">
-                                <property name="title">input emulation is disabled</property>
-                                <property name="subtitle">required for incoming connections</property>
-                                <property name="icon-name">dialog-warning-symbolic</property>
-                                <child>
-                                  <object class="GtkButton" id="input_emulation_button">
-                                    <property name="child">
-                                      <object class="AdwButtonContent">
-                                        <property name="icon-name">object-rotate-right-symbolic</property>
-                                        <property name="label" translatable="yes">Reenable</property>
-                                      </object>
-                                    </property>
-                                    <property name="valign">center</property>
-                                    <signal name="clicked" handler="handle_emulation" swapped="true"/>
-                                    <style>
-                                      <class name="pill"/>
-                                      <class name="flat"/>
-                                    </style>
-                                  </object>
-                                </child>
-                                <style><class name="warning"/></style>
-                              </object>
-                            </child>
+                            <style><class name="warning"/></style>
                           </object>
                         </child>
                         <child>
-                          <object class="GtkBox">
-                            <property name="orientation">vertical</property>
-                            <property name="spacing">14</property>
-                            <style><class name="topology-card"/></style>
+                          <object class="AdwActionRow" id="emulation_status_row">
+                            <property name="title">input emulation is disabled</property>
+                            <property name="subtitle">required for incoming connections</property>
+                            <property name="icon-name">dialog-warning-symbolic</property>
                             <child>
-                              <object class="GtkBox">
-                                <property name="spacing">12</property>
-                                <child>
-                                  <object class="GtkBox">
-                                    <property name="orientation">vertical</property>
-                                    <property name="spacing">3</property>
-                                    <property name="hexpand">True</property>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label" translatable="yes">Screen layout</property>
-                                        <property name="xalign">0</property>
-                                        <style><class name="title-3"/></style>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkLabel">
-                                        <property name="label" translatable="yes">Arrange devices around this computer</property>
-                                        <property name="xalign">0</property>
-                                        <style><class name="dim-label"/></style>
-                                      </object>
-                                    </child>
+                              <object class="GtkButton" id="input_emulation_button">
+                                <property name="child">
+                                  <object class="AdwButtonContent">
+                                    <property name="icon-name">object-rotate-right-symbolic</property>
+                                    <property name="label" translatable="yes">Reenable</property>
                                   </object>
-                                </child>
-                                <child>
-                                  <object class="GtkLabel" id="topology_status">
-                                    <property name="valign">center</property>
-                                    <property name="label">…</property>
-                                    <style><class name="topology-status"/></style>
-                                  </object>
-                                </child>
+                                </property>
+                                <property name="valign">center</property>
+                                <signal name="clicked" handler="handle_emulation" swapped="true"/>
+                                <style>
+                                  <class name="pill"/>
+                                  <class name="flat"/>
+                                </style>
                               </object>
                             </child>
-                            <child>
-                              <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <property name="spacing">10</property>
-                                <style><class name="topology-map"/></style>
+                            <style><class name="warning"/></style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="height-request">590</property>
+                        <property name="vexpand">True</property>
+                        <style><class name="topology-canvas"/></style>
+                        <child>
+                          <object class="GtkOverlay">
+                            <property name="hexpand">True</property>
+                            <property name="vexpand">True</property>
+                            <property name="child">
+                              <object class="GtkGrid">
+                                <property name="row-homogeneous">True</property>
+                                <property name="column-homogeneous">True</property>
+                                <property name="row-spacing">8</property>
+                                <property name="column-spacing">8</property>
+                                <property name="hexpand">True</property>
+                                <property name="vexpand">True</property>
+                                <property name="margin-start">54</property>
+                                <property name="margin-end">54</property>
+                                <property name="margin-top">64</property>
+                                <property name="margin-bottom">74</property>
                                 <child>
                                   <object class="GtkBox" id="topology_top_slot">
                                     <property name="orientation">vertical</property>
                                     <property name="spacing">8</property>
                                     <property name="halign">center</property>
-                                    <property name="hexpand">True</property>
+                                    <property name="valign">center</property>
+                                    <layout>
+                                      <property name="column">1</property>
+                                      <property name="row">0</property>
+                                    </layout>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox" id="topology_left_slot">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
+                                    <property name="halign">center</property>
+                                    <property name="valign">center</property>
+                                    <layout>
+                                      <property name="column">0</property>
+                                      <property name="row">1</property>
+                                    </layout>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkBox">
-                                    <property name="spacing">10</property>
-                                    <property name="homogeneous">True</property>
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">6</property>
+                                    <property name="valign">center</property>
+                                    <property name="halign">center</property>
+                                    <property name="width-request">206</property>
+                                    <property name="height-request">150</property>
+                                    <style><class name="topology-local"/></style>
                                     <child>
-                                      <object class="GtkBox" id="topology_left_slot">
-                                        <property name="orientation">vertical</property>
-                                        <property name="spacing">8</property>
-                                        <property name="valign">center</property>
-                                        <property name="hexpand">True</property>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkBox">
-                                        <property name="orientation">vertical</property>
-                                        <property name="spacing">6</property>
-                                        <property name="valign">center</property>
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">This device</property>
                                         <property name="halign">center</property>
-                                        <property name="hexpand">True</property>
-                                        <style><class name="topology-local"/></style>
-                                        <child>
-                                          <object class="GtkLabel">
-                                            <property name="label" translatable="yes">This device</property>
-                                            <style><class name="local-badge"/></style>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkImage">
-                                            <property name="icon-name">io.github.lucgray.Mouskip</property>
-                                            <property name="pixel-size">38</property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkLabel" id="topology_hostname_label">
-                                            <property name="label" translatable="yes">this computer</property>
-                                            <property name="ellipsize">end</property>
-                                            <style><class name="title-4"/></style>
-                                          </object>
-                                        </child>
+                                        <style><class name="local-badge"/></style>
                                       </object>
                                     </child>
                                     <child>
-                                      <object class="GtkBox" id="topology_right_slot">
-                                        <property name="orientation">vertical</property>
-                                        <property name="spacing">8</property>
-                                        <property name="valign">center</property>
-                                        <property name="hexpand">True</property>
+                                      <object class="GtkImage">
+                                        <property name="icon-name">computer-symbolic</property>
+                                        <property name="pixel-size">24</property>
+                                        <property name="halign">center</property>
+                                        <property name="width-request">40</property>
+                                        <style><class name="node-icon"/></style>
                                       </object>
                                     </child>
+                                    <child>
+                                      <object class="GtkLabel" id="topology_hostname_label">
+                                        <property name="label" translatable="yes">this computer</property>
+                                        <property name="ellipsize">end</property>
+                                        <style><class name="node-name"/></style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label" translatable="yes">Click a device card to edit</property>
+                                        <property name="ellipsize">end</property>
+                                        <style><class name="node-sub"/></style>
+                                      </object>
+                                    </child>
+                                    <layout>
+                                      <property name="column">1</property>
+                                      <property name="row">1</property>
+                                    </layout>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkBox" id="topology_right_slot">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">8</property>
+                                    <property name="halign">center</property>
+                                    <property name="valign">center</property>
+                                    <layout>
+                                      <property name="column">2</property>
+                                      <property name="row">1</property>
+                                    </layout>
                                   </object>
                                 </child>
                                 <child>
@@ -253,33 +260,53 @@
                                     <property name="orientation">vertical</property>
                                     <property name="spacing">8</property>
                                     <property name="halign">center</property>
-                                    <property name="hexpand">True</property>
+                                    <property name="valign">center</property>
+                                    <layout>
+                                      <property name="column">1</property>
+                                      <property name="row">2</property>
+                                    </layout>
                                   </object>
                                 </child>
                               </object>
-                            </child>
-                            <child>
-                              <object class="GtkBox">
-                                <property name="spacing">10</property>
+                            </property>
+                            <child type="overlay">
+                              <object class="GtkLabel" id="topology_status">
                                 <property name="halign">center</property>
+                                <property name="valign">start</property>
+                                <property name="margin-top">20</property>
+                                <property name="label">…</property>
+                                <style><class name="topology-status"/></style>
+                              </object>
+                            </child>
+                            <child type="overlay">
+                              <object class="GtkBox">
+                                <property name="halign">fill</property>
+                                <property name="valign">end</property>
+                                <property name="margin-start">24</property>
+                                <property name="margin-end">24</property>
+                                <property name="margin-bottom">20</property>
                                 <child>
-                                  <object class="GtkButton">
-                                    <signal name="clicked" handler="handle_add_client_pressed" swapped="true"/>
-                                    <property name="child">
-                                      <object class="AdwButtonContent">
-                                        <property name="icon-name">list-add-symbolic</property>
-                                        <property name="label" translatable="yes">Add device</property>
+                                  <object class="GtkBox">
+                                    <property name="hexpand">True</property>
+                                    <child>
+                                      <object class="GtkButton">
+                                        <property name="halign">start</property>
+                                        <signal name="clicked" handler="handle_add_client_pressed" swapped="true"/>
+                                        <property name="child">
+                                          <object class="AdwButtonContent">
+                                            <property name="icon-name">list-add-symbolic</property>
+                                            <property name="label" translatable="yes">Add device</property>
+                                          </object>
+                                        </property>
+                                        <style><class name="pill-action"/></style>
                                       </object>
-                                    </property>
-                                    <style>
-                                      <class name="pill"/>
-                                      <class name="suggested-action"/>
-                                    </style>
+                                    </child>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkButton" id="copy-hostname-button">
                                     <property name="valign">center</property>
+                                    <property name="halign">end</property>
                                     <property name="tooltip-text" translatable="yes">Copy this device's address</property>
                                     <signal name="clicked" handler="handle_copy_hostname" swapped="true"/>
                                     <property name="child">
@@ -299,13 +326,24 @@
                                         </child>
                                       </object>
                                     </property>
-                                    <style><class name="pill"/></style>
+                                    <style><class name="hint-link"/></style>
                                   </object>
                                 </child>
                               </object>
                             </child>
                           </object>
                         </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">24</property>
+                        <property name="visible">False</property>
+                        <property name="margin-start">32</property>
+                        <property name="margin-end">32</property>
+                        <property name="margin-top">8</property>
+                        <property name="margin-bottom">32</property>
                         <child>
                           <object class="AdwPreferencesGroup">
                             <property name="title" translatable="yes">Devices</property>
@@ -324,8 +362,26 @@
                             </child>
                           </object>
                         </child>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+                  </object>
+                </property>
+                <child type="overlay">
+                  <object class="GtkRevealer" id="auth_revealer">
+                    <property name="transition-type">slide-up</property>
+                    <property name="reveal-child">False</property>
+                    <property name="halign">center</property>
+                    <property name="valign">end</property>
+                    <property name="margin-bottom">18</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="width-request">560</property>
+                        <style><class name="auth-sheet"/></style>
                         <child>
-                          <object class="AdwPreferencesGroup">
+                              <object class="AdwPreferencesGroup">
                             <property name="title" translatable="yes">Authorized devices</property>
                             <property name="description" translatable="yes">Devices allowed to control this computer</property>
                             <property name="header-suffix">
@@ -372,7 +428,7 @@
                       </object>
                     </property>
                   </object>
-                </property>
+                </child>
               </object>
             </property>
           </object>

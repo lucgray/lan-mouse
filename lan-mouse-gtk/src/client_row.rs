@@ -132,6 +132,14 @@ impl ClientRow {
         self.refresh_version_status();
     }
 
+    pub(crate) fn client_handle(&self) -> Option<lan_mouse_ipc::ClientHandle> {
+        self.imp()
+            .client_object
+            .borrow()
+            .as_ref()
+            .map(|client| client.handle())
+    }
+
     pub(crate) fn reject_edit_submission(&self, hostname: bool) {
         self.imp().reject_edit_submission(hostname);
     }

@@ -50,6 +50,19 @@ impl Window {
         window.imp().daemon_client.borrow_mut().replace(conn);
         window.connect_close_request(|window| {
             window.clear_authorization_dialogs();
+            for (_, detail_row) in window.imp().client_details.borrow().values() {
+                detail_row.flush_pending_edits();
+            }
+            let details = window
+                .imp()
+                .client_details
+                .borrow_mut()
+                .drain()
+                .map(|(_, (detail, _))| detail)
+                .collect::<Vec<_>>();
+            for detail in details {
+                detail.close();
+            }
             for index in 0..window.clients().n_items() {
                 if let Some(row) = window.row_by_idx(index as i32) {
                     row.flush_pending_edits();
@@ -125,6 +138,135 @@ impl Window {
         )
     }
 
+    fn client_for_row(&self, row: &ClientRow) -> Option<ClientObject> {
+        row.client_handle()
+            .and_then(|handle| self.client_object_for_handle(handle))
+    }
+
+    fn connect_client_row(&self, row: &ClientRow) {
+        row.connect_closure(
+            "request-hostname-change",
+            false,
+            closure_local!(
+                #[strong(rename_to = window)]
+                self,
+                move |row: ClientRow, hostname: String| {
+                    log::debug!("request-hostname-change");
+                    if let Some(client) = window.client_for_row(&row) {
+                        let hostname = Some(hostname).filter(|s| !s.is_empty());
+                        /* changed in response to FrontendEvent
+                         * -> do not request additional update */
+                        window.request(FrontendRequest::UpdateHostname(client.handle(), hostname));
+                    }
+                }
+            ),
+        );
+        row.connect_closure(
+            "request-port-change",
+            false,
+            closure_local!(
+                #[strong(rename_to = window)]
+                self,
+                move |row: ClientRow, port: u32| {
+                    if let Some(client) = window.client_for_row(&row) {
+                        window.request(FrontendRequest::UpdatePort(client.handle(), port as u16));
+                    }
+                }
+            ),
+        );
+        row.connect_closure(
+            "request-activate",
+            false,
+            closure_local!(
+                #[strong(rename_to = window)]
+                self,
+                move |row: ClientRow, active: bool| {
+                    if let Some(client) = window.client_for_row(&row) {
+                        log::debug!(
+                            "request: {} client",
+                            if active { "activating" } else { "deactivating" }
+                        );
+                        window.request(FrontendRequest::Activate(client.handle(), active));
+                    }
+                }
+            ),
+        );
+        row.connect_closure(
+            "request-delete",
+            false,
+            closure_local!(
+                #[strong(rename_to = window)]
+                self,
+                move |row: ClientRow| {
+                    if let Some(client) = window.client_for_row(&row) {
+                        window.request(FrontendRequest::Delete(client.handle()));
+                    }
+                }
+            ),
+        );
+        row.connect_closure(
+            "request-dns",
+            false,
+            closure_local!(
+                #[strong(rename_to = window)]
+                self,
+                move |row: ClientRow| {
+                    if let Some(client) = window.client_for_row(&row) {
+                        window.request(FrontendRequest::ResolveDns(client.get_data().handle));
+                    }
+                }
+            ),
+        );
+        row.connect_closure(
+            "request-position-change",
+            false,
+            closure_local!(
+                #[strong(rename_to = window)]
+                self,
+                move |row: ClientRow, pos_idx: u32| {
+                    if let Some(client) = window.client_for_row(&row) {
+                        let position = match pos_idx {
+                            0 => Position::Left,
+                            1 => Position::Right,
+                            2 => Position::Top,
+                            _ => Position::Bottom,
+                        };
+                        let current_handle = client.handle();
+                        let old_position = Window::parse_position(&client.get_data().position);
+                        let occupant = window
+                            .clients()
+                            .iter::<ClientObject>()
+                            .filter_map(Result::ok)
+                            .find(|other| {
+                                other.handle() != current_handle
+                                    && Window::parse_position(&other.get_data().position)
+                                        == position
+                            });
+                        if let Some(other) = occupant {
+                            let name = other
+                                .get_data()
+                                .hostname
+                                .unwrap_or_else(|| crate::i18n::gettext("device"));
+                            window.request(FrontendRequest::UpdatePosition(
+                                other.handle(),
+                                old_position,
+                            ));
+                            window.show_toast(
+                                crate::i18n::tr(
+                                    "swapped positions with {device}",
+                                    &[("device", &name)],
+                                )
+                                .as_str(),
+                            );
+                        }
+                        window.request(FrontendRequest::UpdatePosition(current_handle, position));
+                        window.refresh_topology();
+                    }
+                }
+            ),
+        );
+    }
+
     fn setup_clients(&self) {
         let model = gio::ListStore::new::<ClientObject>();
         self.imp().clients.replace(Some(model));
@@ -141,143 +283,7 @@ impl Window {
                         .downcast_ref()
                         .expect("Expected object of type `ClientObject`.");
                     let row = window.create_client_row(client_object);
-                    row.connect_closure(
-                        "request-hostname-change",
-                        false,
-                        closure_local!(
-                            #[strong]
-                            window,
-                            move |row: ClientRow, hostname: String| {
-                                log::debug!("request-hostname-change");
-                                if let Some(client) = window.client_by_idx(row.index() as u32) {
-                                    let hostname = Some(hostname).filter(|s| !s.is_empty());
-                                    /* changed in response to FrontendEvent
-                                     * -> do not request additional update */
-                                    window.request(FrontendRequest::UpdateHostname(
-                                        client.handle(),
-                                        hostname,
-                                    ));
-                                }
-                            }
-                        ),
-                    );
-                    row.connect_closure(
-                        "request-port-change",
-                        false,
-                        closure_local!(
-                            #[strong]
-                            window,
-                            move |row: ClientRow, port: u32| {
-                                if let Some(client) = window.client_by_idx(row.index() as u32) {
-                                    window.request(FrontendRequest::UpdatePort(
-                                        client.handle(),
-                                        port as u16,
-                                    ));
-                                }
-                            }
-                        ),
-                    );
-                    row.connect_closure(
-                        "request-activate",
-                        false,
-                        closure_local!(
-                            #[strong]
-                            window,
-                            move |row: ClientRow, active: bool| {
-                                if let Some(client) = window.client_by_idx(row.index() as u32) {
-                                    log::debug!(
-                                        "request: {} client",
-                                        if active { "activating" } else { "deactivating" }
-                                    );
-                                    window.request(FrontendRequest::Activate(
-                                        client.handle(),
-                                        active,
-                                    ));
-                                }
-                            }
-                        ),
-                    );
-                    row.connect_closure(
-                        "request-delete",
-                        false,
-                        closure_local!(
-                            #[strong]
-                            window,
-                            move |row: ClientRow| {
-                                if let Some(client) = window.client_by_idx(row.index() as u32) {
-                                    window.request(FrontendRequest::Delete(client.handle()));
-                                }
-                            }
-                        ),
-                    );
-                    row.connect_closure(
-                        "request-dns",
-                        false,
-                        closure_local!(
-                            #[strong]
-                            window,
-                            move |row: ClientRow| {
-                                if let Some(client) = window.client_by_idx(row.index() as u32) {
-                                    window.request(FrontendRequest::ResolveDns(
-                                        client.get_data().handle,
-                                    ));
-                                }
-                            }
-                        ),
-                    );
-                    row.connect_closure(
-                        "request-position-change",
-                        false,
-                        closure_local!(
-                            #[strong]
-                            window,
-                            move |row: ClientRow, pos_idx: u32| {
-                                if let Some(client) = window.client_by_idx(row.index() as u32) {
-                                    let position = match pos_idx {
-                                        0 => Position::Left,
-                                        1 => Position::Right,
-                                        2 => Position::Top,
-                                        _ => Position::Bottom,
-                                    };
-                                    let current_handle = client.handle();
-                                    let old_position =
-                                        Window::parse_position(&client.get_data().position);
-                                    let occupant = window
-                                        .clients()
-                                        .iter::<ClientObject>()
-                                        .filter_map(Result::ok)
-                                        .find(|other| {
-                                            other.handle() != current_handle
-                                                && Window::parse_position(
-                                                    &other.get_data().position,
-                                                ) == position
-                                        });
-                                    if let Some(other) = occupant {
-                                        let name = other
-                                            .get_data()
-                                            .hostname
-                                            .unwrap_or_else(|| crate::i18n::gettext("device"));
-                                        window.request(FrontendRequest::UpdatePosition(
-                                            other.handle(),
-                                            old_position,
-                                        ));
-                                        window.show_toast(
-                                            crate::i18n::tr(
-                                                "swapped positions with {device}",
-                                                &[("device", &name)],
-                                            )
-                                            .as_str(),
-                                        );
-                                    }
-                                    window.request(FrontendRequest::UpdatePosition(
-                                        current_handle,
-                                        position,
-                                    ));
-                                    window.refresh_topology();
-                                }
-                            }
-                        ),
-                    );
+                    window.connect_client_row(&row);
                     row.upcast()
                 }
             ),
@@ -349,7 +355,7 @@ impl Window {
         let button = gtk::Button::new();
         button.set_child(Some(&content));
         button.add_css_class("topology-empty");
-        button.set_hexpand(true);
+        button.set_size_request(146, -1);
         button.connect_clicked(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -375,7 +381,9 @@ impl Window {
 
         let icon = gtk::Image::from_icon_name("computer-symbolic");
         icon.set_pixel_size(22);
-        icon.add_css_class("dim-label");
+        icon.set_size_request(38, -1);
+        icon.set_halign(gtk::Align::Center);
+        icon.add_css_class("node-icon");
         let name_label = gtk::Label::new(Some(&name));
         name_label.add_css_class("topology-device-name");
         name_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -428,7 +436,7 @@ impl Window {
         if data.active {
             card.add_css_class("active");
         }
-        card.set_hexpand(true);
+        card.set_size_request(196, -1);
         card.set_focusable(true);
         let click = gtk::GestureClick::new();
         click.set_propagation_phase(gtk::PropagationPhase::Bubble);
@@ -454,14 +462,88 @@ impl Window {
             }
         ));
         card.add_controller(click);
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::space {
+                    window.reveal_client(handle);
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
+        card.add_controller(keys);
         card
     }
 
     fn reveal_client(&self, handle: ClientHandle) {
-        if let Some(row) = self.row_for_handle(handle) {
-            row.set_expanded(true);
-            row.grab_focus();
+        if let Some((detail, _)) = self.imp().client_details.borrow().get(&handle) {
+            detail.present();
+            return;
         }
+        let Some(client) = self.client_object_for_handle(handle) else {
+            return;
+        };
+        let row = self.create_client_row(&client);
+        self.connect_client_row(&row);
+        row.set_expanded(true);
+
+        let list = gtk::ListBox::new();
+        list.set_selection_mode(gtk::SelectionMode::None);
+        list.add_css_class("boxed-list");
+        list.append(&row);
+
+        let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        body.set_margin_start(18);
+        body.set_margin_end(18);
+        body.set_margin_top(18);
+        body.set_margin_bottom(18);
+        body.append(&list);
+
+        let scroll = gtk::ScrolledWindow::new();
+        scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
+        scroll.set_propagate_natural_height(true);
+        scroll.set_child(Some(&body));
+
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let header = adw::HeaderBar::new();
+        header.add_css_class("flat");
+        content.append(&header);
+        content.append(&scroll);
+
+        let detail = adw::Window::new();
+        let name = client
+            .get_data()
+            .hostname
+            .unwrap_or_else(|| crate::i18n::gettext("Unnamed device"));
+        detail.set_title(Some(&name));
+        detail.set_default_size(430, 330);
+        detail.set_transient_for(Some(self));
+        detail.set_modal(true);
+        detail.set_content(Some(&content));
+
+        let parent = self.downgrade();
+        let row_weak = row.downgrade();
+        detail.connect_close_request(move |_| {
+            if let Some(row) = row_weak.upgrade() {
+                row.flush_pending_edits();
+                row.unbind();
+            }
+            if let Some(parent) = parent.upgrade() {
+                parent.imp().client_details.borrow_mut().remove(&handle);
+            }
+            glib::Propagation::Proceed
+        });
+        self.imp()
+            .client_details
+            .borrow_mut()
+            .insert(handle, (detail.clone(), row));
+        detail.present();
     }
 
     pub(super) fn refresh_topology(&self) {
@@ -575,6 +657,10 @@ impl Window {
             return;
         };
 
+        let detail = self.imp().client_details.borrow_mut().remove(&handle);
+        if let Some((detail, _)) = detail {
+            detail.close();
+        }
         self.clients().remove(idx as u32);
         if self.clients().n_items() == 0 {
             self.update_placeholder_visibility();
@@ -587,6 +673,13 @@ impl Window {
             log::warn!("could not find row for handle {handle}");
             return;
         };
+        if let Some((detail, _)) = self.imp().client_details.borrow().get(&handle) {
+            let title = client
+                .hostname
+                .clone()
+                .unwrap_or_else(|| crate::i18n::gettext("Unnamed device"));
+            detail.set_title(Some(&title));
+        }
         row.set_hostname(client.hostname);
         row.set_port(client.port);
         row.set_position(client.pos);
@@ -632,6 +725,9 @@ impl Window {
     }
 
     fn row_for_handle(&self, handle: ClientHandle) -> Option<ClientRow> {
+        if let Some((_, row)) = self.imp().client_details.borrow().get(&handle) {
+            return Some(row.clone());
+        }
         self.client_idx(handle)
             .and_then(|i| self.row_by_idx(i as i32))
     }
@@ -830,6 +926,17 @@ impl Window {
         self.imp().connection_row.set_subtitle(&gettext(error));
         self.imp().connection_row.set_visible(true);
         self.imp().service_controls.set_sensitive(false);
+        self.imp().auth_revealer.set_reveal_child(false);
+        let details = self
+            .imp()
+            .client_details
+            .borrow_mut()
+            .drain()
+            .map(|(_, (detail, _))| detail)
+            .collect::<Vec<_>>();
+        for detail in details {
+            detail.close();
+        }
         self.clients().remove_all();
         self.authorized().remove_all();
         self.refresh_topology();
@@ -1421,6 +1528,50 @@ mod recovery_tests {
             weak.upgrade().is_none(),
             "authorization callbacks must not retain the parent window"
         );
+    }
+
+    #[test]
+    #[ignore = "requires a GTK display; run separately"]
+    fn actual_client_details_track_handle_and_close_with_client() {
+        adw::init().unwrap();
+        gio::resources_register_include!("lan-mouse.gresource").unwrap();
+        let app = adw::Application::new(
+            Some(&format!("{}.ClientDetailsTest", brand::APP_ID)),
+            gio::ApplicationFlags::NON_UNIQUE,
+        );
+        app.register(None::<&gio::Cancellable>).unwrap();
+        let (client, _current, _requests) = crate::daemon_client::test_client();
+        let window = Window::new(&app, client);
+        window.present();
+        window.new_client(
+            7,
+            ClientConfig {
+                hostname: Some("details.local".into()),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        window.reveal_client(7);
+        assert!(window.imp().client_details.borrow().contains_key(&7));
+        let (detail, row) = window
+            .imp()
+            .client_details
+            .borrow()
+            .get(&7)
+            .unwrap()
+            .clone();
+        assert_eq!(detail.title().as_deref(), Some("details.local"));
+        assert_eq!(row.client_handle(), Some(7));
+        assert!(row.is_expanded());
+        detail.close();
+        assert!(!window.imp().client_details.borrow().contains_key(&7));
+
+        window.reveal_client(7);
+        assert!(window.imp().client_details.borrow().contains_key(&7));
+        window.delete_client(7);
+        assert!(!window.imp().client_details.borrow().contains_key(&7));
+        window.stop_daemon_client();
+        window.close();
     }
 
     #[test]
