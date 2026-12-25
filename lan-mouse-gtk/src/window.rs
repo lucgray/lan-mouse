@@ -1094,7 +1094,16 @@ impl Window {
     }
 
     pub(super) fn set_pk_fp(&self, fingerprint: &str) {
-        self.imp().fingerprint_row.set_subtitle(fingerprint);
+        self.imp()
+            .local_fingerprint
+            .replace(Some(fingerprint.to_string()));
+        let parts = fingerprint.split(':').collect::<Vec<_>>();
+        let display = if parts.len() == 32 && parts.iter().all(|part| part.len() == 2) {
+            format!("{}\n{}", parts[..16].join(":"), parts[16..].join(":"))
+        } else {
+            fingerprint.to_string()
+        };
+        self.imp().fingerprint_row.set_subtitle(&display);
     }
 
     /// Update tray status; the daemon owns transfer notifications and history.

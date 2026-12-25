@@ -57,6 +57,7 @@ pub struct Window {
     #[template_child]
     pub transfer_bar: TemplateChild<ProgressBar>,
     pub file_transfers: RefCell<Option<crate::file_transfers::FileTransfers>>,
+    pub local_fingerprint: RefCell<Option<String>>,
     #[template_child]
     pub capture_emulation_group: TemplateChild<PreferencesGroup>,
     #[template_child]
@@ -150,7 +151,11 @@ impl Window {
 
     #[template_callback]
     fn handle_copy_fingerprint(&self, button: &Button) {
-        let fingerprint: String = self.fingerprint_row.property("subtitle");
+        let fingerprint = self
+            .local_fingerprint
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| self.fingerprint_row.property("subtitle"));
         let display = gdk::Display::default().unwrap();
         let clipboard = display.clipboard();
         clipboard.set_text(&fingerprint);

@@ -31,13 +31,17 @@ impl KeyRow {
             .sync_create()
             .build();
 
-        let subtitle_binding = key_object
-            .bind_property("fingerprint", self, "subtitle")
-            .sync_create()
-            .build();
+        let fingerprint = key_object.get_fingerprint();
+        let parts = fingerprint.split(':').collect::<Vec<_>>();
+        let shortened = if parts.len() == 32 {
+            format!("{}:…:{}", parts[..4].join(":"), parts[29..].join(":"))
+        } else {
+            fingerprint.clone()
+        };
+        self.set_subtitle(&shortened);
+        self.set_tooltip_text(Some(&fingerprint));
 
         bindings.push(title_binding);
-        bindings.push(subtitle_binding);
     }
 
     pub fn unbind(&self) {
