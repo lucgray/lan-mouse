@@ -57,7 +57,7 @@ impl ClientRow {
         // bind hostname to title
         let title_binding = client_object
             .bind_property("hostname", self, "title")
-            .transform_to(|_, v: Option<String>| v.or(Some("<span font_style=\"italic\" font_weight=\"light\" foreground=\"darkgrey\">no hostname!</span>".to_string())))
+            .transform_to(|_, v: Option<String>| v.or(Some(crate::i18n::gettext("Unnamed device"))))
             .sync_create()
             .build();
 
@@ -130,6 +130,14 @@ impl ClientRow {
         // changes are pushed by `Window::update_client_state` calling
         // `refresh_version_status` after writing the new property.
         self.refresh_version_status();
+    }
+
+    pub(crate) fn client_handle(&self) -> Option<lan_mouse_ipc::ClientHandle> {
+        self.imp()
+            .client_object
+            .borrow()
+            .as_ref()
+            .map(|client| client.handle())
     }
 
     pub(crate) fn reject_edit_submission(&self, hostname: bool) {

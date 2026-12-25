@@ -10,3 +10,168 @@
 .peer-unknown > box > list .subtitle {
     color: @warning_color;
 }
+
+/* Main-window topology follows the supplied Apple-style prototype: a
+   quiet full-width canvas, floating cards, dashed empty slots and pill actions. */
+.topology-canvas {
+    background: @window_bg_color;
+}
+
+.topology-status {
+    color: rgba(120, 120, 128, 1);
+    font-size: 0.86em;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 7px 16px;
+    background: @card_bg_color;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05), 0 0 0 1px rgba(120, 120, 128, 0.12);
+}
+
+.topology-plus {
+    font-size: 1.45em;
+    font-weight: 300;
+    color: rgba(120, 120, 128, 1);
+}
+
+button.topology-empty {
+    min-height: 84px;
+    border-radius: 16px;
+    border: 1px dashed rgba(120, 120, 128, 0.32);
+    background: transparent;
+    color: rgba(120, 120, 128, 1);
+    padding: 12px 8px;
+    box-shadow: none;
+}
+
+button.topology-empty label {
+    color: rgba(120, 120, 128, 1);
+}
+
+button.topology-empty:hover {
+    color: @accent_color;
+    border-color: @accent_color;
+    background: rgba(0, 122, 255, 0.08);
+}
+
+button.topology-empty:hover label {
+    color: @accent_color;
+}
+
+.topology-device {
+    min-height: 112px;
+    border-radius: 16px;
+    background: @card_bg_color;
+    color: inherit;
+    padding: 14px 14px 12px;
+    border: 1px solid rgba(120, 120, 128, 0.13);
+    box-shadow: 0 6px 22px rgba(30, 40, 70, 0.07);
+}
+
+.topology-device label {
+    color: @window_fg_color;
+}
+
+.topology-device:hover {
+    border-color: rgba(0, 122, 255, 0.24);
+    box-shadow: 0 12px 30px rgba(30, 40, 70, 0.12);
+}
+
+.topology-device.active {
+    border-color: @accent_color;
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1), 0 14px 32px rgba(0, 122, 255, 0.14);
+}
+
+.topology-device.active .topology-device-subtitle {
+    color: @accent_color;
+}
+
+.topology-device-name,
+.node-name {
+    color: @window_fg_color;
+    font-weight: 650;
+    font-size: 0.98em;
+    letter-spacing: -0.01em;
+}
+
+.topology-device-subtitle,
+.node-sub {
+    color: rgba(120, 120, 128, 1);
+    font-size: 0.78em;
+}
+
+.node-icon {
+    background: rgba(120, 120, 128, 0.1);
+    border-radius: 11px;
+    color: rgba(120, 120, 128, 1);
+    padding: 8px;
+}
+
+.topology-local {
+    background: @card_bg_color;
+    border-radius: 18px;
+    padding: 16px 16px 13px;
+    border: 1px solid rgba(120, 120, 128, 0.13);
+    box-shadow: 0 10px 34px rgba(30, 40, 70, 0.09);
+}
+
+.local-badge {
+    color: @accent_color;
+    background: rgba(0, 122, 255, 0.1);
+    border-radius: 6px;
+    font-size: 0.72em;
+    font-weight: 700;
+    padding: 2px 7px;
+}
+
+button.pill-action {
+    min-height: 34px;
+    border-radius: 17px;
+    padding: 0 14px;
+    background: @card_bg_color;
+    color: @window_fg_color;
+    border: 1px solid rgba(120, 120, 128, 0.13);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+    font-weight: 500;
+}
+
+button.pill-action:hover {
+    border-color: rgba(0, 122, 255, 0.35);
+    color: @accent_color;
+}
+
+button.hint-link {
+    border-radius: 8px;
+    padding: 6px 10px;
+    background: transparent;
+    color: rgba(120, 120, 128, 1);
+    box-shadow: none;
+    border: none;
+}
+
+button.hint-link:hover {
+    color: @accent_color;
+    background: rgba(0, 122, 255, 0.08);
+}
+
+.auth-scrim {
+    background: rgba(20, 25, 35, 0.22);
+}
+
+.auth-sheet {
+    background: @popover_bg_color;
+    color: @popover_fg_color;
+    border-radius: 20px;
+    padding: 6px 18px 18px;
+    border: 1px solid rgba(120, 120, 128, 0.12);
+    box-shadow: 0 20px 48px rgba(30, 40, 70, 0.18), 0 2px 10px rgba(30, 40, 70, 0.08);
+}
+
+list.boxed-list,
+list.boxed-list row {
+    border-radius: 14px;
+}
+
+/* Keep expander rows visually closer to the prototype's grouped cards. */
+expanderrow {
+    border-radius: 14px;
+}

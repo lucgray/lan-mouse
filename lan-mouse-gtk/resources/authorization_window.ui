@@ -78,7 +78,6 @@
               <object class="GtkButton" id="cancel_button">
                 <signal name="clicked" handler="handle_cancel" swapped="true"/>
                 <property name="label" translatable="yes">Cancel</property>
-                <property name="can-shrink">True</property>
                 <property name="height-request">50</property>
                 <property name="hexpand">True</property>
               </object>
@@ -87,7 +86,6 @@
               <object class="GtkButton" id="confirm_button">
                 <signal name="clicked" handler="handle_confirm" swapped="true"/>
                 <property name="label" translatable="yes">Authorize</property>
-                <property name="can-shrink">True</property>
                 <property name="height-request">50</property>
                 <property name="hexpand">True</property>
                 <style>

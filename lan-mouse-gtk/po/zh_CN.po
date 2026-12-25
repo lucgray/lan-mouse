@@ -433,3 +433,138 @@ msgstr "连接超时"
 
 msgid "Enter a SHA-256 fingerprint: 32 hexadecimal byte pairs separated by colons, or 64 hexadecimal digits"
 msgstr "请输入 SHA-256 指纹：用冒号分隔的 32 组双位十六进制数，或连续的 64 位十六进制数"
+
+#. window.ui — topology title
+msgid "Screen layout"
+msgstr "屏幕布局"
+
+#. window.ui — topology subtitle
+msgid "Arrange devices around this computer"
+msgstr "将设备摆放在本机屏幕四周"
+
+#. window.ui — local device badge
+msgid "This device"
+msgstr "本机"
+
+#. window.ui — local hostname placeholder
+msgid "this computer"
+msgstr "本机"
+
+#. window.ui — add button
+msgid "Add device"
+msgstr "添加设备"
+
+#. window.ui — copy address tooltip
+msgid "Copy this device's address"
+msgstr "复制本机地址"
+
+#. window.ui — copy address fallback
+msgid "Copy address"
+msgstr "复制地址"
+
+#. window.ui — device list title
+msgid "Devices"
+msgstr "设备"
+
+#. window.ui — device list description
+msgid "Click a device card above to open its details"
+msgstr "点击上方设备卡片打开详情"
+
+#. window.ui — empty devices title
+msgid "No devices yet"
+msgstr "还没有设备"
+
+#. window.ui — empty devices subtitle
+msgid "Choose an empty side above or use Add device"
+msgstr "选择上方空位，或使用“添加设备”"
+
+#. window.ui — authorized group title
+msgid "Authorized devices"
+msgstr "已授权设备"
+
+#. window.ui — authorized group description
+msgid "Devices allowed to control this computer"
+msgstr "允许控制本机的设备"
+
+#. window.ui — local fingerprint row
+msgid "This device's fingerprint"
+msgstr "本机指纹"
+
+#. window.ui — copy fingerprint tooltip
+msgid "Copy fingerprint"
+msgstr "复制指纹"
+
+#. window.ui — empty authorized title
+msgid "No authorized devices"
+msgstr "没有已授权设备"
+
+#. window.ui — empty authorized subtitle
+msgid "Use Authorize to add a device fingerprint"
+msgstr "使用“授权”添加设备指纹"
+
+#. client_row.ui — port edit hint
+msgid "port — press Enter to apply"
+msgstr "端口——按 Enter 应用"
+
+#. positions
+msgid "Left"
+msgstr "左侧"
+
+#. positions
+msgid "Right"
+msgstr "右侧"
+
+#. positions
+msgid "Top"
+msgstr "上方"
+
+#. positions
+msgid "Bottom"
+msgstr "下方"
+
+#. window.rs — empty topology slot
+msgid "Add on the {position}"
+msgstr "添加到{position}"
+
+#. window.rs — topology card fallback
+msgid "Unnamed device"
+msgstr "未命名设备"
+
+#. window.rs — topology card state
+msgid "edge enabled"
+msgstr "边缘连接已开启"
+
+#. window.rs — topology card state
+msgid "paused"
+msgstr "已暂停"
+
+#. window.rs — topology status
+msgid "{count} devices ready"
+msgstr "{count} 台设备可用"
+
+#. window.rs — topology status
+msgid "input sharing needs attention"
+msgstr "输入共享需要注意"
+
+#. window.rs — generic device fallback
+msgid "device"
+msgstr "设备"
+
+#. window.rs — position conflict toast
+msgid "swapped positions with {device}"
+msgstr "已与 {device} 交换位置"
+
+msgid "delete this client"
+msgstr "删除此设备"
+
+msgid "1 device ready"
+msgstr "1 台设备可用"
+
+msgid "all sides are occupied; the new device will share the left edge"
+msgstr "四个方向都已有设备；新设备将共用左侧边缘"
+
+msgid "Click a device card to edit"
+msgstr "点击设备卡片进行编辑"
+
+msgid "Done"
+msgstr "完成"
