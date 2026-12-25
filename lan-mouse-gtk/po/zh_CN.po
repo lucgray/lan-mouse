@@ -553,3 +553,6 @@ msgstr "四个方向都已有设备；新设备将共用左侧边缘"
 
 msgid "Click a device card to edit"
 msgstr "点击设备卡片进行编辑"
+
+msgid "Done"
+msgstr "完成"

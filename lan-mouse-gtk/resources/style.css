@@ -153,13 +153,17 @@ button.hint-link:hover {
     background: rgba(0, 122, 255, 0.08);
 }
 
+.auth-scrim {
+    background: rgba(20, 25, 35, 0.22);
+}
+
 .auth-sheet {
     background: @popover_bg_color;
     color: @popover_fg_color;
-    border-radius: 22px;
-    padding: 4px 14px 14px;
-    border: 1px solid rgba(120, 120, 128, 0.14);
-    box-shadow: 0 18px 46px rgba(30, 40, 70, 0.18);
+    border-radius: 20px;
+    padding: 6px 18px 18px;
+    border: 1px solid rgba(120, 120, 128, 0.12);
+    box-shadow: 0 20px 48px rgba(30, 40, 70, 0.18), 0 2px 10px rgba(30, 40, 70, 0.08);
 }
 
 list.boxed-list,

@@ -370,57 +370,85 @@
                 </property>
                 <child type="overlay">
                   <object class="GtkRevealer" id="auth_revealer">
-                    <property name="transition-type">slide-up</property>
+                    <property name="transition-type">crossfade</property>
                     <property name="reveal-child">False</property>
-                    <property name="halign">center</property>
-                    <property name="valign">end</property>
-                    <property name="margin-bottom">18</property>
+                    <property name="halign">fill</property>
+                    <property name="valign">fill</property>
+                    <property name="hexpand">True</property>
+                    <property name="vexpand">True</property>
                     <property name="child">
-                      <object class="GtkBox">
+                      <object class="GtkCenterBox" id="auth_scrim">
                         <property name="orientation">vertical</property>
-                        <property name="width-request">560</property>
-                        <style><class name="auth-sheet"/></style>
-                        <child>
+                        <property name="hexpand">True</property>
+                        <property name="vexpand">True</property>
+                        <style><class name="auth-scrim"/></style>
+                        <child type="center">
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="width-request">560</property>
+                            <property name="halign">center</property>
+                            <property name="valign">center</property>
+                            <property name="margin-start">24</property>
+                            <property name="margin-end">24</property>
+                            <property name="margin-top">24</property>
+                            <property name="margin-bottom">24</property>
+                            <style><class name="auth-sheet"/></style>
+                            <child>
                               <object class="AdwPreferencesGroup">
-                            <property name="title" translatable="yes">Authorized devices</property>
-                            <property name="description" translatable="yes">Devices allowed to control this computer</property>
-                            <property name="header-suffix">
-                              <object class="GtkButton">
-                                <signal name="clicked" handler="handle_add_cert_fingerprint" swapped="true"/>
-                                <property name="child">
-                                  <object class="AdwButtonContent">
-                                    <property name="icon-name">auth-fingerprint-symbolic</property>
-                                    <property name="label" translatable="yes">Authorize</property>
+                                <property name="title" translatable="yes">Authorized devices</property>
+                                <property name="description" translatable="yes">Devices allowed to control this computer</property>
+                                <property name="header-suffix">
+                                  <object class="GtkButton">
+                                    <signal name="clicked" handler="handle_add_cert_fingerprint" swapped="true"/>
+                                    <property name="child">
+                                      <object class="AdwButtonContent">
+                                        <property name="icon-name">auth-fingerprint-symbolic</property>
+                                        <property name="label" translatable="yes">Authorize</property>
+                                      </object>
+                                    </property>
+                                    <style><class name="flat"/></style>
                                   </object>
                                 </property>
-                                <style><class name="flat"/></style>
-                              </object>
-                            </property>
-                            <child>
-                              <object class="AdwActionRow" id="fingerprint_row">
-                                <property name="title" translatable="yes">This device's fingerprint</property>
-                                <property name="icon-name">auth-fingerprint-symbolic</property>
                                 <child>
-                                  <object class="GtkButton" id="copy-fingerprint-button">
-                                    <property name="icon-name">edit-copy-symbolic</property>
-                                    <property name="tooltip-text" translatable="yes">Copy fingerprint</property>
-                                    <property name="valign">center</property>
-                                    <signal name="clicked" handler="handle_copy_fingerprint" swapped="true"/>
-                                    <style><class name="flat"/></style>
+                                  <object class="AdwActionRow" id="fingerprint_row">
+                                    <property name="title" translatable="yes">This device's fingerprint</property>
+                                    <property name="icon-name">auth-fingerprint-symbolic</property>
+                                    <child>
+                                      <object class="GtkButton" id="copy-fingerprint-button">
+                                        <property name="icon-name">edit-copy-symbolic</property>
+                                        <property name="tooltip-text" translatable="yes">Copy fingerprint</property>
+                                        <property name="valign">center</property>
+                                        <signal name="clicked" handler="handle_copy_fingerprint" swapped="true"/>
+                                        <style><class name="flat"/></style>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkListBox" id="authorized_list">
+                                    <property name="selection-mode">none</property>
+                                    <child type="placeholder">
+                                      <object class="AdwActionRow" id="authorized_placeholder">
+                                        <property name="title" translatable="yes">No authorized devices</property>
+                                        <property name="subtitle" translatable="yes">Use Authorize to add a device fingerprint</property>
+                                      </object>
+                                    </child>
+                                    <style><class name="boxed-list"/></style>
                                   </object>
                                 </child>
                               </object>
                             </child>
                             <child>
-                              <object class="GtkListBox" id="authorized_list">
-                                <property name="selection-mode">none</property>
-                                <child type="placeholder">
-                                  <object class="AdwActionRow" id="authorized_placeholder">
-                                    <property name="title" translatable="yes">No authorized devices</property>
-                                    <property name="subtitle" translatable="yes">Use Authorize to add a device fingerprint</property>
+                              <object class="GtkBox">
+                                <property name="halign">end</property>
+                                <property name="margin-top">12</property>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="label" translatable="yes">Done</property>
+                                    <signal name="clicked" handler="handle_toggle_authorized" swapped="true"/>
+                                    <style><class name="suggested-action"/></style>
                                   </object>
                                 </child>
-                                <style><class name="boxed-list"/></style>
                               </object>
                             </child>
                           </object>

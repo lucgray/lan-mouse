@@ -6,7 +6,8 @@ use adw::{ActionRow, PreferencesGroup, ToastOverlay, prelude::*};
 use glib::subclass::InitializingObject;
 use gtk::glib::clone;
 use gtk::{
-    Box, Button, CompositeTemplate, Image, Label, ListBox, ProgressBar, Revealer, gdk, gio, glib,
+    Box, Button, CenterBox, CompositeTemplate, Image, Label, ListBox, ProgressBar, Revealer, gdk,
+    gio, glib,
 };
 
 use crate::daemon_client::DaemonClient;
@@ -49,6 +50,8 @@ pub struct Window {
     pub transfer_revealer: TemplateChild<Revealer>,
     #[template_child]
     pub auth_revealer: TemplateChild<Revealer>,
+    #[template_child]
+    pub auth_scrim: TemplateChild<CenterBox>,
     #[template_child]
     pub transfer_label: TemplateChild<Label>,
     #[template_child]
@@ -241,6 +244,16 @@ impl ObjectImpl for Window {
         obj.setup_clients();
         obj.setup_authorized();
         obj.refresh_topology();
+
+        let close_scrim = gtk::GestureClick::new();
+        close_scrim.set_propagation_phase(gtk::PropagationPhase::Target);
+        let revealer = self.auth_revealer.get().downgrade();
+        close_scrim.connect_pressed(move |_, _, _, _| {
+            if let Some(revealer) = revealer.upgrade() {
+                revealer.set_reveal_child(false);
+            }
+        });
+        self.auth_scrim.add_controller(close_scrim);
     }
 }
 
